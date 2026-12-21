@@ -1,6 +1,6 @@
 # Krikbuzz Live
 
-Krikbuzz Live is a real-time cricket match centre in development. It aims to bring match information, AI-assisted insights and a shared fan experience into one match-day companion. This repository establishes the Phase 1 foundation only; it does not yet provide match data or the planned fan features.
+Krikbuzz Live is a real-time cricket match centre in development. It aims to bring match information, AI-assisted insights and a shared fan experience into one match-day companion. Phase 2 adds a persisted demo match, a scheduled ball simulator, scoring APIs and a polling scoreboard.
 
 ## Problem statement
 
@@ -9,10 +9,11 @@ Cricket fans often follow scores, context and community across separate experien
 ## Project objectives
 
 - Keep the React client and Spring Boot API independently structured.
-- Establish a responsive product introduction and a reusable frontend layout.
-- Provide a small, testable REST API foundation and a live client-to-server health check.
-- Configure MySQL through environment variables without committing secrets.
-- Record implementation status honestly and expand the product in later phases.
+- Establish a responsive product experience and reusable frontend layout.
+- Persist match and delivery data and apply cricket scoring rules consistently.
+- Expose REST APIs for match summaries and ball history.
+- Configure MySQL without committing credentials.
+- Expand the product in phases without presenting planned features as implemented.
 
 ## Technology stack
 
@@ -20,7 +21,8 @@ Cricket fans often follow scores, context and community across separate experien
 | --- | --- |
 | Frontend | React, Vite, JavaScript, React Router, Axios, CSS |
 | Backend | Java 17+, Spring Boot, Spring Web, Spring Data JPA, Bean Validation, Maven |
-| Database | MySQL |
+| Database | MySQL 8+, Flyway schema migrations |
+| Backend tests | JUnit, Spring Boot Test, Mockito, H2 test profile |
 | Planned integrations | Spring WebSocket, Gemini API, JWT |
 
 ## Project structure
@@ -30,21 +32,21 @@ krikbuzz-live/
 ├── frontend/
 │   ├── src/
 │   │   ├── api/                 # Axios client and API functions
-│   │   ├── components/          # Shared application shell and status UI
-│   │   ├── hooks/               # Reusable client-side state
+│   │   ├── components/          # Shared layout, match centre and status UI
+│   │   ├── hooks/               # Health and polled match state
 │   │   └── pages/               # Route-level screens
 │   ├── .env.example
 │   └── vite.config.js
 ├── backend/
 │   ├── src/main/java/com/krikbuzz/live/
-│   │   ├── config/
-│   │   ├── controller/
-│   │   ├── dto/
-│   │   ├── entity/
-│   │   ├── exception/
-│   │   ├── repository/
-│   │   └── service/
-│   ├── src/main/resources/application.properties
+│   │   ├── config/              # Startup initialization
+│   │   ├── controller/          # Health, matches and ball history endpoints
+│   │   ├── dto/                 # API response DTOs
+│   │   ├── entity/              # Match and ball delivery persistence models
+│   │   ├── exception/           # API errors and match-not-found handling
+│   │   ├── repository/          # Spring Data JPA repositories
+│   │   └── service/             # Scoring, queries, simulation and initialization
+│   ├── src/main/resources/db/migration/
 │   ├── src/test/
 │   ├── .env.example
 │   └── pom.xml
@@ -54,36 +56,40 @@ krikbuzz-live/
 
 ## Features and implementation status
 
-### Completed in Phase 1
+### Phase 1 — completed
 
-- React/Vite application, React Router routes, shared header/footer and responsive landing page.
-- Centralized Axios client and configurable Vite development proxy.
-- Landing-page health connection panel with checking, connected, unavailable, error detail and retry states.
-- Spring Boot REST application with a controller/service split and `GET /api/health`.
-- MySQL connection properties supplied through `DB_URL`, `DB_USERNAME` and `DB_PASSWORD`.
-- Root ignore rules, safe environment examples, and this setup/architecture documentation.
+- React/Vite application, React Router routes, shared responsive layout and landing page.
+- Centralized Axios client, configurable Vite development proxy, and backend health indicator.
+- Spring Boot health endpoint: `GET /api/health`.
+- MySQL connection settings from environment variables and Git ignore rules for local secrets/build outputs.
 
-### In progress / verification pending
+### Phase 2 — implemented; backend runtime verification pending in this environment
 
-- Frontend build and lint checks can run where npm dependencies can be installed.
-- Backend build, endpoint runtime, and live MySQL connectivity require Java 17+, Maven, and a running MySQL server. Those are not installed in the current development environment; see [Known limitations](#known-limitations).
+- JPA `Match` and `BallDelivery` entities, match foreign key, and database uniqueness for `(match_id, sequence_number)`.
+- Flyway migration for `cricket_matches` and `ball_deliveries`; Hibernate validates the migrated schema.
+- Idempotent startup creation of the `demo` match, preserving existing scores and deliveries on restart.
+- Three-second scheduled demo delivery simulation, transactionally persisting each delivery and score update.
+- Cricket run/extras, wicket, legal-ball, over and run-rate calculations.
+- `GET /api/matches` and `GET /api/matches/{id}/balls?since=0`.
+- Frontend match scoreboard and recent deliveries fetched from the API and refreshed by REST polling.
+- Unit and H2-backed API integration tests are included. They have not yet been executed here because Java 17+ and Maven are not available.
 
 ### Planned for later phases
 
 - User registration/login, JWT authentication and fan/admin roles.
-- Cricket match and ball-event models, ball simulation, live scoreboard and WebSocket updates.
-- Predictions, leaderboard, fan chat, AI commentary and the Ask the Match assistant.
+- Spring WebSocket updates, predictions, leaderboard and fan chat.
+- AI commentary and the Ask the Match assistant.
 
-The landing page describes future work as planned; it does not simulate or claim these features are available.
+The demo scoreboard is generated by the backend. The frontend does not contain hardcoded live score values.
 
 ## Prerequisites
 
-- Node.js 20.19+ or 22.12+ (Vite 8 requirement) and npm.
+- Node.js 20.19+ or 22.12+ and npm (Vite 8 requirement).
 - JDK 17 or newer.
 - Maven 3.6.3 or newer.
 - MySQL 8.0+ (or a compatible MySQL server).
 
-Confirm versions before starting:
+Confirm versions:
 
 ```powershell
 node --version
@@ -95,19 +101,19 @@ mysql --version
 
 ## Installation instructions
 
-From the project root, install the frontend dependencies:
+Install the frontend dependencies from the repository root:
 
 ```powershell
 Set-Location frontend
-npm install
+npm ci
 Set-Location ..
 ```
 
-Create the database as described in [MySQL database configuration](#mysql-database-configuration). Copy the environment examples to local environment files if desired; `.env` files are ignored by Git. Vite reads the frontend `.env` file automatically. Spring Boot reads process environment variables, not `.env` files automatically; export the backend values in the shell before launching Maven.
+Create the `krikbuzz_db` database as described below. For backend configuration, either copy `backend/.env.example` to `backend/.env` (the project includes the `spring-dotenv` integration) or set the variables in the PowerShell process that launches Spring Boot. Never commit a populated `.env` file.
 
 ## Frontend setup and execution
 
-From the root:
+From the repository root:
 
 ```powershell
 Copy-Item frontend\.env.example frontend\.env
@@ -115,18 +121,18 @@ Set-Location frontend
 npm run dev
 ```
 
-Open the Vite URL printed in the terminal (normally `http://localhost:5173`). The Vite proxy forwards `/api` requests to `http://localhost:8080` by default. Change `VITE_BACKEND_URL` in `frontend/.env` to point the proxy at a different backend host. `VITE_API_BASE_URL` is the centralized client API prefix and should normally remain `/api`.
+Open the Vite URL printed in the terminal (normally `http://localhost:5173`). The Vite proxy forwards `/api` requests to `http://localhost:8080` by default. Change `VITE_BACKEND_URL` in `frontend/.env` to use a different local API host. `VITE_API_BASE_URL` is the centralized Axios prefix and should normally remain `/api`.
 
-Build and lint the client:
+Lint and build:
 
 ```powershell
-npm run build
 npm run lint
+npm run build
 ```
 
 ## Backend setup and execution
 
-Set the environment for the current PowerShell session, then run the API from the backend directory:
+Start the MySQL 8 service first. Then run the API from the `backend` directory:
 
 ```powershell
 $env:DB_URL = 'jdbc:mysql://localhost:3306/krikbuzz_db'
@@ -136,51 +142,73 @@ Set-Location backend
 mvn spring-boot:run
 ```
 
-The API listens on port `8080` by default. Set `SERVER_PORT` to override it. The Maven test suite can be run from `backend`:
+The API listens on port `8080` by default; set `SERVER_PORT` to override it. The startup runner creates the `demo` match only if it is absent. Flyway applies the schema migration, then Hibernate validates it. The simulator begins after startup and attempts a new delivery every three seconds.
 
-```powershell
-mvn test
-```
-
-The health controller test is a web-layer test and does not require a live MySQL server.
+Disable simulation for a local session by setting `SIMULATOR_ENABLED=false`. The API remains available, but this phase does not include an endpoint to manually add deliveries.
 
 ## MySQL database configuration
 
-Create the initial database from a MySQL client:
+Create the database and a dedicated local application user using a MySQL client:
 
 ```sql
 CREATE DATABASE krikbuzz_db
   CHARACTER SET utf8mb4
   COLLATE utf8mb4_unicode_ci;
+
+CREATE USER 'krikbuzz_app'@'localhost'
+  IDENTIFIED BY 'replace-with-your-local-password';
+GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, INDEX, REFERENCES
+  ON krikbuzz_db.* TO 'krikbuzz_app'@'localhost';
 ```
 
-For local development, create a dedicated account rather than using the MySQL root account:
+The MySQL account needs the DDL privileges for Flyway to create the Phase 2 tables. Scope credentials to this local development database and use an appropriately managed account in deployment.
 
-```sql
-CREATE USER 'krikbuzz_app'@'localhost' IDENTIFIED BY 'replace-with-a-local-password';
-GRANT SELECT, INSERT, UPDATE, DELETE ON krikbuzz_db.* TO 'krikbuzz_app'@'localhost';
-```
+### Database tables
 
-No application tables are introduced in Phase 1. Hibernate is set to `validate`, so the backend will not create or alter schema objects automatically. The application still requires a reachable MySQL database and valid credentials at startup because the datasource is configured as a required dependency.
+| Table | Purpose |
+| --- | --- |
+| `cricket_matches` | Match identity, teams, status, current innings and current-innings score |
+| `ball_deliveries` | Every delivery, including illegal deliveries; each row references a match |
+
+`ball_deliveries` has a database-level unique constraint on `(match_id, sequence_number)`. Sequence numbers advance for every recorded delivery. Over/ball position is based on legal balls; a wide/no-ball repeats the next legal ball position. Flyway migrations live under `backend/src/main/resources/db/migration/`.
 
 ## Environment variables
 
 | Variable | Used by | Purpose | Example |
 | --- | --- | --- | --- |
-| `DB_URL` | Backend | JDBC URL of the MySQL database | `jdbc:mysql://localhost:3306/krikbuzz_db` |
+| `DB_URL` | Backend | JDBC URL | `jdbc:mysql://localhost:3306/krikbuzz_db` |
 | `DB_USERNAME` | Backend | MySQL application username | `krikbuzz_app` |
-| `DB_PASSWORD` | Backend | MySQL application password | Set locally; never commit |
+| `DB_PASSWORD` | Backend | MySQL password | Set locally; never commit |
 | `SERVER_PORT` | Backend | Optional HTTP port | `8080` |
+| `SIMULATOR_ENABLED` | Backend | Enable/disable scheduled demo simulation | `true` |
 | `VITE_API_BASE_URL` | Frontend | Central Axios API prefix | `/api` |
-| `VITE_BACKEND_URL` | Vite dev server | Proxy target for `/api` | `http://localhost:8080` |
+| `VITE_BACKEND_URL` | Vite dev server | `/api` proxy target | `http://localhost:8080` |
 
-Examples are provided in `backend/.env.example` and `frontend/.env.example`. The backend example documents names and values only; Spring Boot does not load it automatically. Never add real credentials or API keys to either example.
+Examples are provided in `backend/.env.example` and `frontend/.env.example`. The backend also accepts process environment variables. Do not put credentials in the Vite environment; `VITE_*` values are exposed to browser code.
 
 ## API endpoints currently implemented
 
 | Method | Path | Response |
 | --- | --- | --- |
-| `GET` | `/api/health` | `200 OK`, JSON `{"status":"ok"}` |
+| `GET` | `/api/health` | `200 OK`, `{"status":"ok"}` |
+| `GET` | `/api/matches` | Match summaries with current score, wickets, innings, overs and run rate |
+| `GET` | `/api/matches/{id}/balls?since={seq}` | `{"balls":[...]}` for that match, ordered by sequence; only `seq > since`; `since` defaults to `0` |
+
+Example requests:
+
+```powershell
+curl.exe -i http://localhost:8080/api/health
+curl.exe -i http://localhost:8080/api/matches
+curl.exe -i "http://localhost:8080/api/matches/demo/balls?since=0"
+```
+
+An unknown match returns `404`; invalid match IDs or a negative `since` value return `400`. A known match with no deliveries returns `{"balls":[]}`.
+
+## Simulator and scoring
+
+The scheduled simulator produces dot balls, bat runs, wides, no-balls, byes, leg-byes and wickets using rosters consistent with the batting/bowling sides. Simulation is independent of AI, WebSockets and browser polling. Database writes for the delivery and its updated match score share one transaction.
+
+Overs are represented as legal balls divided into six-ball overs (for example, 14 legal balls is `2.2`). Wides and no-balls do not count as legal balls; byes and leg-byes do. Run rate is `runs * 6 / legalBalls`, rounded to two decimal places, and is `0.00` before a legal ball is bowled. When the demo innings reaches ten wickets, the simulator cycles to the next innings and resets the current-innings score so the required continuous demo can continue; delivery history remains intact.
 
 ## Testing instructions
 
@@ -192,30 +220,27 @@ npm run lint
 npm run build
 ```
 
-Backend (JDK 17+, Maven):
+Backend tests use an H2 in-memory database, disable the scheduled simulator, and do not require a live MySQL instance:
 
 ```powershell
 Set-Location backend
 mvn test
 ```
 
-Once MySQL and the backend are running, verify the endpoint from PowerShell:
+The suite covers scoring/overs/run-rate rules, demo initialization idempotence, delivery sequence and over positions, and match/history API responses and validation. The tests do not depend on the simulator running continuously.
 
-```powershell
-curl.exe -i http://localhost:8080/api/health
-```
-
-The expected body is `{"status":"ok"}` and the HTTP status is `200`. Open the frontend with the Vite proxy enabled to verify the loading state followed by a connected or unavailable state. Stop the backend and use **Try again** to exercise retry/error handling.
+For manual runtime verification, start MySQL and Spring Boot, then run the example `curl.exe` requests above. Refresh the frontend match panel and observe new deliveries/score changes across its three-second REST polling interval.
 
 ## AI tools usage log
 
-- Copilot assistance was used to scaffold and implement the Phase 1 frontend/backend foundation, prepare project documentation, and review setup and verification steps.
-- No external AI API or generated match data is included in the running application.
-- Runtime/build checks that could not be executed in this environment are explicitly listed below rather than reported as passing.
+- Copilot assistance was used to inspect and extend the existing project architecture, implement Phase 2 backend/frontend code and tests, and update the technical documentation.
+- The simulator uses deterministic rules with randomized outcomes and contains no AI model/provider integration.
+- Tests and runtime checks that could not be executed in this environment are explicitly identified below.
 
 ## Known limitations
 
-- The current environment has Node.js 24 but Java 8, no Maven executable and no MySQL CLI/server available. Frontend and backend/MySQL end-to-end verification is therefore not complete here.
-- A live MySQL server and JDK 17+ are required before the backend can start; the health endpoint is not a database diagnostic and does not verify the connection itself.
-- Authentication, match data, live scoring, WebSockets, fan features and AI integrations are future work and are not implemented.
+- This environment has Java 8 and no Maven executable; the installed Java version is below the project's Java 17 requirement. The MySQL 8 Windows service is present and running, but no backend connection/runtime verification could be performed without a compatible Java/Maven toolchain.
+- The simulator currently assumes one backend instance. Sequence uniqueness is enforced by MySQL, but coordinated multi-instance scheduling/sequence allocation requires a future distributed lock or database-backed allocator.
+- The demo cycles innings after ten wickets to continue generating deliveries. It is not a full rules engine, match lifecycle, or production match data feed.
+- Frontend updates use REST polling; WebSockets, authentication, chat, predictions and AI features are planned, not implemented.
 - Google Fonts are loaded from Google Fonts when network access is available; local system fallbacks are configured.
