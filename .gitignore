@@ -1,0 +1,28 @@
+# Environment and secrets
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
+
+# JavaScript dependencies and builds
+node_modules/
+frontend/dist/
+
+# Maven
+target/
+backend/target/
+
+# Logs and temporary files
+*.log
+*.tmp
+*.swp
+
+# IDE and operating system files
+.idea/
+*.iml
+.vscode/*
+!.vscode/extensions.json
+.DS_Store
+Thumbs.db
