@@ -1,6 +1,7 @@
 package com.krikbuzz.live.dto;
 
 import java.math.BigDecimal;
+import java.util.List;
 
 public record MatchResponse(
         String id,
@@ -13,6 +14,11 @@ public record MatchResponse(
         int wickets,
         int legalBalls,
         String overs,
-        BigDecimal runRate
+        BigDecimal runRate,
+        int oversLimit,
+        Integer targetRuns,
+        String result,
+        long lastDeliverySeq,
+        List<InningsResponse> innings
 ) {
 }

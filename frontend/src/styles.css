@@ -859,6 +859,14 @@ button:focus-visible, a:focus-visible {
   background: #4c9560;
 }
 
+.polling-note--connecting > span {
+  background: #ba9653;
+}
+
+.polling-note--reconnecting > span {
+  background: #b86f54;
+}
+
 .match-card {
   padding: 27px 30px 0;
   border: 1px solid #dfe1d7;
@@ -884,6 +892,15 @@ button:focus-visible, a:focus-visible {
 
 .live-indicator > span {
   animation: pulse 1.5s ease-in-out infinite;
+}
+
+.live-indicator--completed {
+  color: #777f74;
+}
+
+.live-indicator--completed > span {
+  animation: none;
+  background: #777f74;
 }
 
 .match-innings {
@@ -979,6 +996,19 @@ button:focus-visible, a:focus-visible {
 
 .score-overs {
   margin: 5px 0 0;
+  color: #6c756a;
+  font-family: var(--mono);
+  font-size: 10px;
+}
+
+.match-result,
+.completed-innings {
+  margin: 12px 0;
+  color: #52674d;
+  font-size: 12px;
+}
+
+.completed-innings {
   color: #6c756a;
   font-family: var(--mono);
   font-size: 10px;

@@ -3,12 +3,16 @@ package com.krikbuzz.live.service;
 import com.krikbuzz.live.entity.BallDelivery;
 import com.krikbuzz.live.entity.ExtraType;
 import com.krikbuzz.live.entity.Match;
+import com.krikbuzz.live.entity.MatchInnings;
 import com.krikbuzz.live.entity.MatchStatus;
 import com.krikbuzz.live.repository.BallDeliveryRepository;
+import com.krikbuzz.live.repository.MatchInningsRepository;
 import com.krikbuzz.live.repository.MatchRepository;
 import org.junit.jupiter.api.Test;
 
 import java.util.Optional;
+import java.util.HashMap;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -26,18 +30,24 @@ class MatchSimulationServiceTest {
                 "Harbor Hawks", "Summit Strikers", MatchStatus.LIVE);
         MatchRepository matchRepository = mock(MatchRepository.class);
         BallDeliveryRepository ballRepository = mock(BallDeliveryRepository.class);
+        MatchInningsRepository inningsRepository = mockInningsRepository();
         when(matchRepository.findById("demo")).thenReturn(Optional.of(match));
-        when(ballRepository.findTopByMatch_IdOrderBySeqDesc("demo")).thenReturn(Optional.empty());
         when(ballRepository.save(any(BallDelivery.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
         MatchSimulationService service = new MatchSimulationService(
-                matchRepository, ballRepository, new CricketScoringService(), mock(DemoDeliveryGenerator.class));
+                matchRepository,
+                ballRepository,
+                inningsRepository,
+                new CricketScoringService(),
+                new DemoDeliveryGenerator(),
+                new DemoPlayerRotationService(),
+                new MatchEventPublisher(event -> { }, new CricketScoringService())
+        );
 
         BallDelivery wide = service.recordDelivery(
                 "demo", "Aarav Mehta", "Jack Morgan",
                 new DeliveryOutcome(0, 1, ExtraType.WIDE, false, null)
         );
-        when(ballRepository.findTopByMatch_IdOrderBySeqDesc("demo")).thenReturn(Optional.of(wide));
         BallDelivery legalBall = service.recordDelivery(
                 "demo", "Aarav Mehta", "Jack Morgan",
                 new DeliveryOutcome(1, 0, ExtraType.NONE, false, null)
@@ -52,7 +62,7 @@ class MatchSimulationServiceTest {
         assertEquals(1, match.getLegalBalls());
         assertEquals(2, match.getTotalRuns());
         verify(ballRepository, org.mockito.Mockito.times(2)).save(any(BallDelivery.class));
-        verify(matchRepository, org.mockito.Mockito.times(2)).save(match);
+        verify(matchRepository, org.mockito.Mockito.times(4)).save(match);
     }
 
     @Test
@@ -62,12 +72,19 @@ class MatchSimulationServiceTest {
         match.setLegalBalls(6);
         MatchRepository matchRepository = mock(MatchRepository.class);
         BallDeliveryRepository ballRepository = mock(BallDeliveryRepository.class);
+        MatchInningsRepository inningsRepository = mockInningsRepository();
         when(matchRepository.findById("demo")).thenReturn(Optional.of(match));
-        when(ballRepository.findTopByMatch_IdOrderBySeqDesc("demo")).thenReturn(Optional.empty());
         when(ballRepository.save(any(BallDelivery.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
         MatchSimulationService service = new MatchSimulationService(
-                matchRepository, ballRepository, new CricketScoringService(), mock(DemoDeliveryGenerator.class));
+                matchRepository,
+                ballRepository,
+                inningsRepository,
+                new CricketScoringService(),
+                new DemoDeliveryGenerator(),
+                new DemoPlayerRotationService(),
+                new MatchEventPublisher(event -> { }, new CricketScoringService())
+        );
 
         BallDelivery nextOver = service.recordDelivery(
                 "demo", "Aarav Mehta", "Jack Morgan",
@@ -76,5 +93,21 @@ class MatchSimulationServiceTest {
 
         assertEquals(1, nextOver.getOverNumber());
         assertEquals(1, nextOver.getBallNumber());
+    }
+
+    private MatchInningsRepository mockInningsRepository() {
+        MatchInningsRepository repository = mock(MatchInningsRepository.class);
+        Map<String, MatchInnings> rows = new HashMap<>();
+        when(repository.findByMatch_IdAndInningsNumber(org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.anyInt()))
+                .thenAnswer(invocation -> Optional.ofNullable(rows.get(
+                        invocation.getArgument(0) + ":" + invocation.getArgument(1)
+                )));
+        when(repository.save(any(MatchInnings.class))).thenAnswer(invocation -> {
+            MatchInnings innings = invocation.getArgument(0);
+            rows.put(innings.getMatch().getId() + ":" + innings.getInningsNumber(), innings);
+            return innings;
+        });
+        return repository;
     }
 }

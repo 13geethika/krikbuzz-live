@@ -2,11 +2,14 @@ package com.krikbuzz.live.controller;
 
 import com.krikbuzz.live.entity.ExtraType;
 import com.krikbuzz.live.entity.Match;
+import com.krikbuzz.live.entity.MatchInnings;
 import com.krikbuzz.live.entity.MatchStatus;
 import com.krikbuzz.live.repository.BallDeliveryRepository;
+import com.krikbuzz.live.repository.MatchInningsRepository;
 import com.krikbuzz.live.repository.MatchRepository;
 import com.krikbuzz.live.service.DeliveryOutcome;
 import com.krikbuzz.live.service.MatchSimulationService;
+import com.krikbuzz.live.websocket.MatchWebSocketHandler;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -15,10 +18,27 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.http.HttpHeaders;
+import org.springframework.web.socket.WebSocketExtension;
+import org.springframework.web.socket.WebSocketSession;
+import org.springframework.web.socket.TextMessage;
+import org.springframework.web.socket.WebSocketMessage;
+import org.springframework.web.socket.CloseStatus;
+
+import java.io.IOException;
+import java.net.URI;
+import java.net.InetSocketAddress;
+import java.security.Principal;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.HashMap;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -32,13 +52,20 @@ class MatchApiIntegrationTest {
     private MatchRepository matchRepository;
 
     @Autowired
+    private MatchInningsRepository inningsRepository;
+
+    @Autowired
     private BallDeliveryRepository ballDeliveryRepository;
 
     @Autowired
     private MatchSimulationService matchSimulationService;
 
+    @Autowired
+    private MatchWebSocketHandler matchWebSocketHandler;
+
     @BeforeEach
     void setUp() {
+        inningsRepository.deleteAll();
         ballDeliveryRepository.deleteAll();
         matchRepository.deleteAll();
         matchRepository.save(new Match(
@@ -116,5 +143,159 @@ class MatchApiIntegrationTest {
     void rejectsNegativeSequenceFilters() throws Exception {
         mockMvc.perform(get("/api/matches/demo/balls").param("since", "-1"))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void rejectsHistoryLimitsAboveTheConfiguredMaximum() throws Exception {
+        mockMvc.perform(get("/api/matches/demo/balls").param("cursor", "0").param("limit", "101"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void boundsBallHistoryAndReturnsAnExclusiveNextCursor() throws Exception {
+        for (int runs = 0; runs < 3; runs++) {
+            matchSimulationService.recordDelivery(
+                    "demo", "Aarav Mehta", "Jack Morgan",
+                    new DeliveryOutcome(runs, 0, ExtraType.NONE, false, null)
+            );
+        }
+
+        mockMvc.perform(get("/api/matches/demo/balls").param("cursor", "0").param("limit", "2"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.balls.length()").value(2))
+                .andExpect(jsonPath("$.nextCursor").value(2))
+                .andExpect(jsonPath("$.hasMore").value(true));
+
+        mockMvc.perform(get("/api/matches/demo/balls").param("cursor", "2").param("limit", "2"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.balls.length()").value(1))
+                .andExpect(jsonPath("$.balls[0].seq").value(3))
+                .andExpect(jsonPath("$.nextCursor").value(3))
+                .andExpect(jsonPath("$.hasMore").value(false));
+    }
+
+    @Test
+    void completesTiedMatchAfterConfiguredOversAndPersistsBothInnings() {
+        replaceDemoMatch(new Match(
+                "demo", "Harbor Hawks vs Summit Strikers",
+                "Harbor Hawks", "Summit Strikers", MatchStatus.LIVE, 1, 2
+        ));
+
+        for (int ball = 0; ball < 6; ball++) {
+            matchSimulationService.recordDelivery(
+                    "demo", "Aarav Mehta", "Jack Morgan",
+                    new DeliveryOutcome(0, 0, ExtraType.NONE, false, null)
+            );
+        }
+        Match afterFirstInnings = matchRepository.findById("demo").orElseThrow();
+        assertEquals(2, afterFirstInnings.getCurrentInnings());
+        assertEquals(1, afterFirstInnings.getTargetRuns());
+
+        for (int ball = 0; ball < 6; ball++) {
+            matchSimulationService.recordDelivery(
+                    "demo", "Oliver Bennett", "Arjun Nair",
+                    new DeliveryOutcome(0, 0, ExtraType.NONE, false, null)
+            );
+        }
+
+        Match completed = matchRepository.findById("demo").orElseThrow();
+        assertEquals(MatchStatus.COMPLETED, completed.getStatus());
+        assertEquals("Match tied", completed.getResult());
+        assertEquals(2, inningsRepository.findByMatch_IdOrderByInningsNumberAsc("demo").size());
+        assertEquals(true, inningsRepository.findByMatch_IdAndInningsNumber("demo", 1)
+                .orElseThrow().isCompleted());
+        assertThrows(IllegalStateException.class, () -> matchSimulationService.recordDelivery(
+                "demo", "Oliver Bennett", "Arjun Nair",
+                new DeliveryOutcome(1, 0, ExtraType.NONE, false, null)
+        ));
+    }
+
+    @Test
+    void completesSuccessfulRunChaseAndStopsScheduledDeliveries() {
+        matchSimulationService.recordDelivery(
+                "demo", "Aarav Mehta", "Jack Morgan",
+                new DeliveryOutcome(1, 0, ExtraType.NONE, false, null)
+        );
+        for (int wicket = 0; wicket < 10; wicket++) {
+            matchSimulationService.recordDelivery(
+                    "demo",
+                    "Aarav Mehta",
+                    "Jack Morgan",
+                    new DeliveryOutcome(0, 0, ExtraType.NONE, true, "BOWLED")
+            );
+        }
+        assertEquals(2, matchRepository.findById("demo").orElseThrow().getCurrentInnings());
+
+        matchSimulationService.recordDelivery(
+                "demo", "Oliver Bennett", "Arjun Nair",
+                new DeliveryOutcome(2, 0, ExtraType.NONE, false, null)
+        );
+
+        Match completed = matchRepository.findById("demo").orElseThrow();
+        assertEquals(MatchStatus.COMPLETED, completed.getStatus());
+        assertEquals("Summit Strikers won by 10 wickets", completed.getResult());
+        assertEquals(2, inningsRepository.findByMatch_IdOrderByInningsNumberAsc("demo").size());
+        assertEquals(true, matchSimulationService.simulateNextDemoDelivery().isEmpty());
+    }
+
+    @Test
+    void broadcastsDeliveryOnlyAfterItsTransactionCommits() throws Exception {
+        RecordingWebSocketSession session = new RecordingWebSocketSession(
+                URI.create("ws://localhost/ws/matches/demo")
+        );
+        matchWebSocketHandler.afterConnectionEstablished(session);
+
+        matchSimulationService.recordDelivery(
+                "demo", "Aarav Mehta", "Jack Morgan",
+                new DeliveryOutcome(4, 0, ExtraType.NONE, false, null)
+        );
+
+        assertEquals(1, session.sentMessages.size());
+        org.junit.jupiter.api.Assertions.assertTrue(
+                ((TextMessage) session.sentMessages.get(0)).getPayload().contains("\"type\":\"DELIVERY\"")
+        );
+        org.junit.jupiter.api.Assertions.assertTrue(
+                ((TextMessage) session.sentMessages.get(0)).getPayload().contains("\"totalRuns\":4")
+        );
+        matchWebSocketHandler.afterConnectionClosed(session, CloseStatus.NORMAL);
+    }
+
+    private void replaceDemoMatch(Match match) {
+        inningsRepository.deleteAll();
+        ballDeliveryRepository.deleteAll();
+        matchRepository.deleteAll();
+        matchRepository.save(match);
+    }
+
+    private static class RecordingWebSocketSession implements WebSocketSession {
+
+        private final URI uri;
+        private final Map<String, Object> attributes = new HashMap<>();
+        private final List<WebSocketMessage<?>> sentMessages = new ArrayList<>();
+        private boolean open = true;
+        private int textMessageSizeLimit;
+        private int binaryMessageSizeLimit;
+
+        private RecordingWebSocketSession(URI uri) {
+            this.uri = uri;
+        }
+
+        @Override public String getId() { return "test-session"; }
+        @Override public URI getUri() { return uri; }
+        @Override public HttpHeaders getHandshakeHeaders() { return new HttpHeaders(); }
+        @Override public Map<String, Object> getAttributes() { return attributes; }
+        @Override public Principal getPrincipal() { return null; }
+        @Override public InetSocketAddress getLocalAddress() { return null; }
+        @Override public InetSocketAddress getRemoteAddress() { return null; }
+        @Override public String getAcceptedProtocol() { return null; }
+        @Override public void setTextMessageSizeLimit(int messageSizeLimit) { textMessageSizeLimit = messageSizeLimit; }
+        @Override public int getTextMessageSizeLimit() { return textMessageSizeLimit; }
+        @Override public void setBinaryMessageSizeLimit(int messageSizeLimit) { binaryMessageSizeLimit = messageSizeLimit; }
+        @Override public int getBinaryMessageSizeLimit() { return binaryMessageSizeLimit; }
+        @Override public List<WebSocketExtension> getExtensions() { return List.of(); }
+        @Override public void sendMessage(WebSocketMessage<?> message) throws IOException { sentMessages.add(message); }
+        @Override public boolean isOpen() { return open; }
+        @Override public void close() { open = false; }
+        @Override public void close(CloseStatus status) { open = false; }
     }
 }

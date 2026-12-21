@@ -2,11 +2,16 @@ package com.krikbuzz.live.service;
 
 import com.krikbuzz.live.entity.BallDelivery;
 import com.krikbuzz.live.entity.Match;
+import com.krikbuzz.live.entity.MatchInnings;
+import com.krikbuzz.live.entity.MatchStatus;
 import com.krikbuzz.live.exception.MatchNotFoundException;
 import com.krikbuzz.live.repository.BallDeliveryRepository;
+import com.krikbuzz.live.repository.MatchInningsRepository;
 import com.krikbuzz.live.repository.MatchRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.util.Optional;
 
 @Service
 public class MatchSimulationService {
@@ -15,28 +20,46 @@ public class MatchSimulationService {
 
     private final MatchRepository matchRepository;
     private final BallDeliveryRepository ballDeliveryRepository;
+    private final MatchInningsRepository inningsRepository;
     private final CricketScoringService scoringService;
     private final DemoDeliveryGenerator deliveryGenerator;
+    private final DemoPlayerRotationService playerRotationService;
+    private final MatchEventPublisher matchEventPublisher;
 
     public MatchSimulationService(
             MatchRepository matchRepository,
             BallDeliveryRepository ballDeliveryRepository,
+            MatchInningsRepository inningsRepository,
             CricketScoringService scoringService,
-            DemoDeliveryGenerator deliveryGenerator
+            DemoDeliveryGenerator deliveryGenerator,
+            DemoPlayerRotationService playerRotationService,
+            MatchEventPublisher matchEventPublisher
     ) {
         this.matchRepository = matchRepository;
         this.ballDeliveryRepository = ballDeliveryRepository;
+        this.inningsRepository = inningsRepository;
         this.scoringService = scoringService;
         this.deliveryGenerator = deliveryGenerator;
+        this.playerRotationService = playerRotationService;
+        this.matchEventPublisher = matchEventPublisher;
     }
 
     @Transactional
-    public synchronized BallDelivery simulateNextDemoDelivery() {
+    public synchronized Optional<BallDelivery> simulateNextDemoDelivery() {
         Match match = findMatch(DemoMatchService.DEMO_MATCH_ID);
-        prepareNextInningsIfRequired(match);
-        long sequence = nextSequence(match.getId());
-        GeneratedDelivery generated = deliveryGenerator.generate(match, sequence);
-        return persistDelivery(match, sequence, generated.batsman(), generated.bowler(), generated.outcome());
+        if (match.getStatus() == MatchStatus.COMPLETED) {
+            return Optional.empty();
+        }
+
+        ensureCurrentInnings(match);
+        playerRotationService.ensureCurrentBowler(match);
+        DeliveryOutcome outcome = deliveryGenerator.generate();
+        return Optional.of(persistDelivery(
+                match,
+                match.getStriker(),
+                match.getCurrentBowler(),
+                outcome
+        ));
     }
 
     @Transactional
@@ -47,26 +70,26 @@ public class MatchSimulationService {
             DeliveryOutcome outcome
     ) {
         Match match = findMatch(matchId);
-        if (match.getWickets() >= WICKETS_PER_INNINGS) {
-            prepareNextInningsIfRequired(match);
+        if (match.getStatus() == MatchStatus.COMPLETED) {
+            throw new IllegalStateException("Cannot record a delivery for a completed match.");
         }
-        return persistDelivery(match, nextSequence(matchId), batsman, bowler, outcome);
+        ensureCurrentInnings(match);
+        return persistDelivery(match, batsman, bowler, outcome);
     }
 
     private BallDelivery persistDelivery(
             Match match,
-            long sequence,
             String batsman,
             String bowler,
             DeliveryOutcome outcome
     ) {
-        int legalBallsBeforeDelivery = match.getLegalBalls();
+        long sequence = match.getLastDeliverySeq() + 1;
         BallDelivery delivery = new BallDelivery(
                 match,
                 sequence,
                 match.getCurrentInnings(),
-                legalBallsBeforeDelivery / 6,
-                legalBallsBeforeDelivery % 6 + 1,
+                match.getLegalBalls() / 6,
+                match.getLegalBalls() % 6 + 1,
                 batsman,
                 bowler,
                 outcome.runs(),
@@ -77,28 +100,89 @@ public class MatchSimulationService {
         );
 
         scoringService.applyDelivery(match, delivery);
+        match.setLastDeliverySeq(sequence);
+        playerRotationService.applyDelivery(match, delivery);
         ballDeliveryRepository.save(delivery);
         matchRepository.save(match);
+        matchEventPublisher.publishDelivery(match, delivery);
+        LifecycleResult lifecycle = updateInningsAndLifecycle(match);
+        matchRepository.save(match);
+        if (lifecycle.completedInnings() != null) {
+            matchEventPublisher.publishInningsCompleted(match, delivery, lifecycle.completedInnings());
+            if (lifecycle.matchCompleted()) {
+                matchEventPublisher.publishMatchCompleted(match, delivery, lifecycle.completedInnings());
+            }
+        }
         return delivery;
     }
 
-    private void prepareNextInningsIfRequired(Match match) {
-        if (match.getWickets() >= WICKETS_PER_INNINGS) {
-            match.setCurrentInnings(match.getCurrentInnings() + 1);
-            match.setTotalRuns(0);
-            match.setWickets(0);
-            match.setLegalBalls(0);
+    private LifecycleResult updateInningsAndLifecycle(Match match) {
+        MatchInnings innings = ensureCurrentInnings(match);
+        innings.setTotalRuns(match.getTotalRuns());
+        innings.setWickets(match.getWickets());
+        innings.setLegalBalls(match.getLegalBalls());
+
+        boolean chaseCompleted = match.getCurrentInnings() == 2
+                && match.getTargetRuns() != null
+                && match.getTotalRuns() >= match.getTargetRuns();
+        boolean inningsCompleted = match.getWickets() >= WICKETS_PER_INNINGS
+                || match.getLegalBalls() >= match.getOversLimit() * 6
+                || chaseCompleted;
+
+        if (!inningsCompleted) {
+            return new LifecycleResult(null, false);
         }
+        innings.setCompleted(true);
+
+        if (chaseCompleted || match.getCurrentInnings() >= match.getInningsLimit()) {
+            completeMatch(match, innings);
+            return new LifecycleResult(innings, true);
+        }
+
+        int firstInningsRuns = match.getTotalRuns();
+        match.setCurrentInnings(match.getCurrentInnings() + 1);
+        match.setTargetRuns(firstInningsRuns + 1);
+        match.setTotalRuns(0);
+        match.setWickets(0);
+        match.setLegalBalls(0);
+        MatchInnings nextInnings = playerRotationService.initializeInnings(match);
+        inningsRepository.save(nextInnings);
+        return new LifecycleResult(innings, false);
     }
 
-    private long nextSequence(String matchId) {
-        return ballDeliveryRepository.findTopByMatch_IdOrderBySeqDesc(matchId)
-                .map(delivery -> delivery.getSeq() + 1)
-                .orElse(1L);
+    private void completeMatch(Match match, MatchInnings finalInnings) {
+        match.setStatus(MatchStatus.COMPLETED);
+        int firstInningsRuns = inningsRepository
+                .findByMatch_IdAndInningsNumber(match.getId(), 1)
+                .map(MatchInnings::getTotalRuns)
+                .orElse(0);
+        if (match.getCurrentInnings() == 1) {
+            match.setResult(match.getTotalRuns() == 0 ? "Match completed" : "Innings completed");
+        } else if (match.getTotalRuns() == firstInningsRuns) {
+            match.setResult("Match tied");
+        } else if (match.getTotalRuns() > firstInningsRuns) {
+            match.setResult(finalInnings.getBattingTeam() + " won by "
+                    + (WICKETS_PER_INNINGS - match.getWickets()) + " wickets");
+        } else {
+            match.setResult(finalInnings.getBowlingTeam() + " won by "
+                    + (firstInningsRuns - match.getTotalRuns()) + " runs");
+        }
+        finalInnings.setResult(match.getResult());
+    }
+
+    private MatchInnings ensureCurrentInnings(Match match) {
+        return inningsRepository.findByMatch_IdAndInningsNumber(match.getId(), match.getCurrentInnings())
+                .orElseGet(() -> {
+                    MatchInnings innings = playerRotationService.initializeInnings(match);
+                    return inningsRepository.save(innings);
+                });
     }
 
     private Match findMatch(String matchId) {
         return matchRepository.findById(matchId)
                 .orElseThrow(() -> new MatchNotFoundException(matchId));
+    }
+
+    private record LifecycleResult(MatchInnings completedInnings, boolean matchCompleted) {
     }
 }

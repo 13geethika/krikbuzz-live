@@ -57,6 +57,39 @@ public class Match {
     @Column(name = "legal_balls", nullable = false)
     private int legalBalls;
 
+    @Column(name = "overs_limit", nullable = false)
+    private int oversLimit;
+
+    @Column(name = "innings_limit", nullable = false)
+    private int inningsLimit;
+
+    @Column(name = "target_runs")
+    private Integer targetRuns;
+
+    @Column(length = 255)
+    private String result;
+
+    @Column(length = 80)
+    private String striker;
+
+    @Column(name = "non_striker", length = 80)
+    private String nonStriker;
+
+    @Column(name = "current_bowler", length = 80)
+    private String currentBowler;
+
+    @Column(name = "previous_bowler", length = 80)
+    private String previousBowler;
+
+    @Column(name = "next_batter_index", nullable = false)
+    private int nextBatterIndex;
+
+    @Column(name = "next_bowler_index", nullable = false)
+    private int nextBowlerIndex;
+
+    @Column(name = "last_delivery_seq", nullable = false)
+    private long lastDeliverySeq;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -67,12 +100,26 @@ public class Match {
     }
 
     public Match(String id, String matchName, String team1, String team2, MatchStatus status) {
+        this(id, matchName, team1, team2, status, 20, 2);
+    }
+
+    public Match(
+            String id,
+            String matchName,
+            String team1,
+            String team2,
+            MatchStatus status,
+            int oversLimit,
+            int inningsLimit
+    ) {
         this.id = id;
         this.matchName = matchName;
         this.team1 = team1;
         this.team2 = team2;
         this.status = status;
         this.currentInnings = 1;
+        this.oversLimit = oversLimit;
+        this.inningsLimit = inningsLimit;
     }
 
     @PrePersist
@@ -141,6 +188,86 @@ public class Match {
 
     public void setLegalBalls(int legalBalls) {
         this.legalBalls = legalBalls;
+    }
+
+    public int getOversLimit() {
+        return oversLimit;
+    }
+
+    public int getInningsLimit() {
+        return inningsLimit;
+    }
+
+    public Integer getTargetRuns() {
+        return targetRuns;
+    }
+
+    public void setTargetRuns(Integer targetRuns) {
+        this.targetRuns = targetRuns;
+    }
+
+    public String getResult() {
+        return result;
+    }
+
+    public void setResult(String result) {
+        this.result = result;
+    }
+
+    public String getStriker() {
+        return striker;
+    }
+
+    public void setStriker(String striker) {
+        this.striker = striker;
+    }
+
+    public String getNonStriker() {
+        return nonStriker;
+    }
+
+    public void setNonStriker(String nonStriker) {
+        this.nonStriker = nonStriker;
+    }
+
+    public String getCurrentBowler() {
+        return currentBowler;
+    }
+
+    public void setCurrentBowler(String currentBowler) {
+        this.currentBowler = currentBowler;
+    }
+
+    public String getPreviousBowler() {
+        return previousBowler;
+    }
+
+    public void setPreviousBowler(String previousBowler) {
+        this.previousBowler = previousBowler;
+    }
+
+    public int getNextBatterIndex() {
+        return nextBatterIndex;
+    }
+
+    public void setNextBatterIndex(int nextBatterIndex) {
+        this.nextBatterIndex = nextBatterIndex;
+    }
+
+    public int getNextBowlerIndex() {
+        return nextBowlerIndex;
+    }
+
+    public void setNextBowlerIndex(int nextBowlerIndex) {
+        this.nextBowlerIndex = nextBowlerIndex;
+    }
+
+    public long getLastDeliverySeq() {
+        return lastDeliverySeq;
+    }
+
+    public void setLastDeliverySeq(long lastDeliverySeq) {
+        this.lastDeliverySeq = lastDeliverySeq;
     }
 
     public Instant getCreatedAt() {

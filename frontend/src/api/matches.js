@@ -5,10 +5,17 @@ export async function fetchMatches(signal) {
   return response.data
 }
 
-export async function fetchMatchBalls(matchId, since = 0, signal) {
+export async function fetchMatchBalls(matchId, cursor = 0, limit = 20, signal) {
   const response = await apiClient.get(
     `/matches/${encodeURIComponent(matchId)}/balls`,
-    { params: { since }, signal },
+    { params: { cursor, limit }, signal },
   )
   return response.data
+}
+
+export function connectToMatchUpdates(matchId) {
+  const baseUrl = import.meta.env.VITE_WEBSOCKET_BASE_URL || window.location.origin
+  const url = new URL(`/ws/matches/${encodeURIComponent(matchId)}`, baseUrl)
+  url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
+  return new WebSocket(url)
 }

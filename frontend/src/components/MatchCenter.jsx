@@ -14,7 +14,7 @@ function EmptyHistory() {
   return <p className="ball-history-empty">The first delivery is yet to be bowled.</p>
 }
 
-export default function MatchCenter({ status, match, balls, error, onRetry }) {
+export default function MatchCenter({ status, connectionStatus, match, balls, error, onRetry }) {
   const battingTeam = match
     ? match.currentInnings % 2 === 1 ? match.team1 : match.team2
     : null
@@ -31,9 +31,17 @@ export default function MatchCenter({ status, match, balls, error, onRetry }) {
           <p className="eyebrow">On the field</p>
           <h2 id="match-center-title">The demo match.</h2>
         </div>
-        <span className="polling-note">
+        <span
+          className={`polling-note polling-note--${connectionStatus}`}
+          role="status"
+          aria-live="polite"
+        >
           <span aria-hidden="true" />
-          Refreshing every 3 seconds
+          {connectionStatus === 'connected'
+            ? 'Live updates connected'
+            : connectionStatus === 'reconnecting'
+              ? 'Reconnecting · REST fallback active'
+              : 'Connecting · REST fallback active'}
         </span>
       </div>
 
@@ -79,7 +87,9 @@ export default function MatchCenter({ status, match, balls, error, onRetry }) {
       {match && (
         <article className="match-card">
           <div className="match-card-topline">
-            <span className="live-indicator"><span /> {match.status}</span>
+            <span className={`live-indicator ${match.status === 'COMPLETED' ? 'live-indicator--completed' : ''}`}>
+              <span /> {match.status}
+            </span>
             <span className="match-innings">INNINGS {match.currentInnings}</span>
           </div>
           <h3 className="match-name">{match.matchName}</h3>
@@ -100,9 +110,19 @@ export default function MatchCenter({ status, match, balls, error, onRetry }) {
             <div className="match-score">
               <p className="score-label">{battingTeam} · Innings {match.currentInnings}</p>
               <p className="score-value">{match.totalRuns}<span>/{match.wickets}</span></p>
-              <p className="score-overs">{match.overs} overs</p>
+              <p className="score-overs">{match.overs} / {match.oversLimit} overs</p>
+              {match.targetRuns && match.status !== 'COMPLETED' && (
+                <p className="score-overs">Target {match.targetRuns}</p>
+              )}
             </div>
           </div>
+          {match.result && <p className="match-result">{match.result}</p>}
+          {match.innings?.filter((innings) => innings.completed).map((innings) => (
+            <p className="completed-innings" key={innings.innings}>
+              Innings {innings.innings} · {innings.battingTeam}: {innings.runs}/{innings.wickets}
+              {' '}({innings.overs} overs)
+            </p>
+          ))}
           <div className="match-stat-grid">
             <div><span>Overs</span><strong>{match.overs}</strong></div>
             <div><span>Run rate</span><strong>{Number(match.runRate).toFixed(2)}</strong></div>

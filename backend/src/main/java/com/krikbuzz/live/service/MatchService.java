@@ -1,7 +1,9 @@
 package com.krikbuzz.live.service;
 
 import com.krikbuzz.live.dto.MatchResponse;
+import com.krikbuzz.live.dto.InningsResponse;
 import com.krikbuzz.live.entity.Match;
+import com.krikbuzz.live.repository.MatchInningsRepository;
 import com.krikbuzz.live.repository.MatchRepository;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
@@ -13,10 +15,16 @@ import java.util.List;
 public class MatchService {
 
     private final MatchRepository matchRepository;
+    private final MatchInningsRepository inningsRepository;
     private final CricketScoringService scoringService;
 
-    public MatchService(MatchRepository matchRepository, CricketScoringService scoringService) {
+    public MatchService(
+            MatchRepository matchRepository,
+            MatchInningsRepository inningsRepository,
+            CricketScoringService scoringService
+    ) {
         this.matchRepository = matchRepository;
+        this.inningsRepository = inningsRepository;
         this.scoringService = scoringService;
     }
 
@@ -39,7 +47,25 @@ public class MatchService {
                 match.getWickets(),
                 match.getLegalBalls(),
                 scoringService.formatOvers(match.getLegalBalls()),
-                scoringService.calculateRunRate(match.getTotalRuns(), match.getLegalBalls())
+                scoringService.calculateRunRate(match.getTotalRuns(), match.getLegalBalls()),
+                match.getOversLimit(),
+                match.getTargetRuns(),
+                match.getResult(),
+                match.getLastDeliverySeq(),
+                inningsRepository.findByMatch_IdOrderByInningsNumberAsc(match.getId()).stream()
+                        .map(innings -> new InningsResponse(
+                                innings.getInningsNumber(),
+                                innings.getBattingTeam(),
+                                innings.getBowlingTeam(),
+                                innings.getTotalRuns(),
+                                innings.getWickets(),
+                                innings.getLegalBalls(),
+                                scoringService.formatOvers(innings.getLegalBalls()),
+                                innings.getTargetRuns(),
+                                innings.isCompleted(),
+                                innings.getResult()
+                        ))
+                        .toList()
         );
     }
 }

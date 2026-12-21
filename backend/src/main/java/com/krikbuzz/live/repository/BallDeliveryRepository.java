@@ -1,6 +1,7 @@
 package com.krikbuzz.live.repository;
 
 import com.krikbuzz.live.entity.BallDelivery;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.util.List;
@@ -10,5 +11,9 @@ public interface BallDeliveryRepository extends JpaRepository<BallDelivery, Long
 
     Optional<BallDelivery> findTopByMatch_IdOrderBySeqDesc(String matchId);
 
-    List<BallDelivery> findByMatch_IdAndSeqGreaterThanOrderBySeqAsc(String matchId, long seq);
+    List<BallDelivery> findByMatch_IdAndSeqGreaterThanOrderBySeqAsc(
+            String matchId,
+            long seq,
+            Pageable pageable
+    );
 }

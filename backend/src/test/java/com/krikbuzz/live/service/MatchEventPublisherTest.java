@@ -1,0 +1,74 @@
+package com.krikbuzz.live.service;
+
+import com.krikbuzz.live.dto.MatchEventMessage;
+import com.krikbuzz.live.dto.MatchEventType;
+import com.krikbuzz.live.entity.BallDelivery;
+import com.krikbuzz.live.entity.ExtraType;
+import com.krikbuzz.live.entity.Match;
+import com.krikbuzz.live.entity.MatchInnings;
+import com.krikbuzz.live.entity.MatchStatus;
+import org.junit.jupiter.api.Test;
+import org.springframework.context.ApplicationEventPublisher;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+class MatchEventPublisherTest {
+
+    @Test
+    void publishesDeliveryDetailsAndTheUpdatedScoreSnapshot() {
+        List<Object> events = new ArrayList<>();
+        ApplicationEventPublisher applicationEvents = events::add;
+        CricketScoringService scoringService = new CricketScoringService();
+        MatchEventPublisher publisher = new MatchEventPublisher(applicationEvents, scoringService);
+        Match match = new Match(
+                "demo", "Harbor Hawks vs Summit Strikers",
+                "Harbor Hawks", "Summit Strikers", MatchStatus.LIVE
+        );
+        BallDelivery delivery = new BallDelivery(
+                match, 1, 1, 0, 1, "Aarav Mehta", "Jack Morgan",
+                4, 0, ExtraType.NONE, false, null
+        );
+        scoringService.applyDelivery(match, delivery);
+        match.setLastDeliverySeq(1);
+
+        publisher.publishDelivery(match, delivery);
+
+        MatchEventMessage event = (MatchEventMessage) events.get(0);
+        assertEquals(MatchEventType.DELIVERY, event.type());
+        assertEquals("demo", event.matchId());
+        assertEquals(1, event.seq());
+        assertEquals("Aarav Mehta", event.delivery().batsman());
+        assertEquals(4, event.score().totalRuns());
+        assertEquals(1, event.score().lastDeliverySeq());
+    }
+
+    @Test
+    void includesCompletedInningsDetailsInLifecycleEvents() {
+        List<Object> events = new ArrayList<>();
+        MatchEventPublisher publisher = new MatchEventPublisher(events::add, new CricketScoringService());
+        Match match = new Match(
+                "demo", "Harbor Hawks vs Summit Strikers",
+                "Harbor Hawks", "Summit Strikers", MatchStatus.LIVE
+        );
+        MatchInnings innings = new MatchInnings(
+                match, 1, "Harbor Hawks", "Summit Strikers", null
+        );
+        innings.setTotalRuns(120);
+        innings.setWickets(10);
+        innings.setLegalBalls(118);
+        innings.setCompleted(true);
+
+        publisher.publishInningsCompleted(match, new BallDelivery(
+                match, 12, 1, 19, 4, "Aarav Mehta", "Jack Morgan",
+                0, 0, ExtraType.NONE, true, "BOWLED"
+        ), innings);
+
+        MatchEventMessage event = (MatchEventMessage) events.get(0);
+        assertEquals(MatchEventType.INNINGS_COMPLETED, event.type());
+        assertEquals(120, event.completedInnings().runs());
+        assertEquals(10, event.completedInnings().wickets());
+    }
+}

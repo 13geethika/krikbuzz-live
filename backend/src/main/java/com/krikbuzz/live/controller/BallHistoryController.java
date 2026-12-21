@@ -3,6 +3,7 @@ package com.krikbuzz.live.controller;
 import com.krikbuzz.live.dto.BallHistoryResponse;
 import com.krikbuzz.live.service.BallHistoryService;
 import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import org.springframework.validation.annotation.Validated;
@@ -31,8 +32,15 @@ public class BallHistoryController {
             String matchId,
             @RequestParam(defaultValue = "0")
             @Min(0)
-            long since
+            Long since,
+            @RequestParam(required = false)
+            @Min(0)
+            Long cursor,
+            @RequestParam(defaultValue = "20")
+            @Min(1)
+            @Max(100)
+            int limit
     ) {
-        return ballHistoryService.getBalls(matchId, since);
+        return ballHistoryService.getBalls(matchId, cursor == null ? since : cursor, limit);
     }
 }

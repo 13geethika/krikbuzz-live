@@ -79,6 +79,7 @@ export default function HomePage() {
 
       <MatchCenter
         status={matchData.status}
+        connectionStatus={matchData.connectionStatus}
         match={matchData.match}
         balls={matchData.balls}
         error={matchData.error}
