@@ -1,7 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import axios from 'axios'
-import { connectToMatchUpdates, fetchMatchBalls, fetchMatches } from '../api/matches.js'
-import { appendRecentBall, applyMatchUpdate } from './matchUpdates.js'
+import {
+  connectToMatchUpdates,
+  fetchMatchBalls,
+  fetchMatchCommentary,
+  fetchMatches,
+} from '../api/matches.js'
+import { MatchUpdateBuffer, mergeCommentary } from './matchUpdates.js'
 
 const POLL_INTERVAL_MS = 3000
 const DISPLAYED_BALLS = 8
@@ -24,6 +29,12 @@ function getErrorMessage(error) {
   return error instanceof Error ? error.message : 'An unexpected match API error occurred.'
 }
 
+function isRecoveryRequired(sync) {
+  return sync.needsRecovery
+    || sync.awaitingDelivery
+    || (sync.match && sync.cursor !== sync.match.lastDeliverySeq)
+}
+
 export default function useMatchData() {
   const [state, setState] = useState({
     status: 'loading',
@@ -31,20 +42,70 @@ export default function useMatchData() {
     matches: [],
     match: null,
     balls: [],
+    commentary: [],
+    commentaryStatus: 'loading',
     error: null,
   })
   const [retryCount, setRetryCount] = useState(0)
+  const syncRef = useRef(new MatchUpdateBuffer())
   const matchIdRef = useRef(null)
-  const matchRef = useRef(null)
-  const lastSequenceRef = useRef(0)
-  const ballsRef = useRef([])
   const refreshPromiseRef = useRef(null)
+  const reconcilePromiseRef = useRef(null)
+  const commentaryPromiseRef = useRef(null)
+  const commentaryRef = useRef([])
   const connectionStatusRef = useRef('connecting')
   const recoveryPendingRef = useRef(false)
 
   const setConnectionStatus = useCallback((connectionStatus) => {
     connectionStatusRef.current = connectionStatus
     setState((current) => ({ ...current, connectionStatus }))
+  }, [])
+
+  const publishSyncState = useCallback((matches, error = null) => {
+    const snapshot = syncRef.current.getSnapshot()
+    setState((current) => {
+      const currentMatches = matches ?? current.matches
+      return {
+        ...current,
+        status: snapshot.match ? 'ready' : current.status,
+        connectionStatus: connectionStatusRef.current,
+        matches: currentMatches.map((item) =>
+          item.id === snapshot.match?.id ? snapshot.match : item,
+        ),
+        match: snapshot.match,
+        balls: snapshot.balls.slice(-DISPLAYED_BALLS),
+        error,
+      }
+    })
+  }, [])
+
+  const loadCommentary = useCallback((signal, matchId = matchIdRef.current) => {
+    if (!matchId) return Promise.resolve()
+    if (commentaryPromiseRef.current) return commentaryPromiseRef.current
+
+    const request = fetchMatchCommentary(matchId, 20, signal)
+      .then((entries) => {
+        if (signal.aborted || matchIdRef.current !== matchId) return
+        commentaryRef.current = mergeCommentary(commentaryRef.current, entries)
+        setState((current) => ({
+          ...current,
+          commentary: commentaryRef.current,
+          commentaryStatus: 'ready',
+        }))
+      })
+      .catch(() => {
+        if (!signal.aborted && matchIdRef.current === matchId) {
+          setState((current) => ({ ...current, commentaryStatus: 'unavailable' }))
+        }
+      })
+
+    commentaryPromiseRef.current = request
+    void request.finally(() => {
+      if (commentaryPromiseRef.current === request) {
+        commentaryPromiseRef.current = null
+      }
+    })
+    return request
   }, [])
 
   const refresh = useCallback((signal) => {
@@ -57,60 +118,64 @@ export default function useMatchData() {
         const matches = await fetchMatches(signal)
         if (signal.aborted) return
 
-        let match = matches.find((item) => item.id === DEMO_MATCH_ID) ?? matches[0] ?? null
+        const match = matches.find((item) => item.id === DEMO_MATCH_ID) ?? matches[0] ?? null
         if (!match) {
           matchIdRef.current = null
-          matchRef.current = null
-          lastSequenceRef.current = 0
-          ballsRef.current = []
+          syncRef.current = new MatchUpdateBuffer()
+          recoveryPendingRef.current = false
           setState({
             status: 'empty',
             connectionStatus: connectionStatusRef.current,
             matches,
             match: null,
             balls: [],
+            commentary: [],
+            commentaryStatus: 'ready',
             error: null,
           })
+          commentaryRef.current = []
           return
         }
 
         if (matchIdRef.current !== match.id) {
           matchIdRef.current = match.id
-          lastSequenceRef.current = Math.max(0, match.lastDeliverySeq - DISPLAYED_BALLS)
-          ballsRef.current = []
+          commentaryRef.current = []
+          syncRef.current = new MatchUpdateBuffer({
+            match,
+            cursor: Math.max(0, match.lastDeliverySeq - DISPLAYED_BALLS),
+          })
+          setState((current) => ({
+            ...current,
+            commentary: [],
+            commentaryStatus: 'loading',
+          }))
         }
 
         let hasMore = true
         while (hasMore && !signal.aborted) {
+          const cursorBeforeRequest = syncRef.current.cursor
           const history = await fetchMatchBalls(
             match.id,
-            lastSequenceRef.current,
+            cursorBeforeRequest,
             HISTORY_PAGE_SIZE,
             signal,
           )
-          for (const ball of history.balls ?? []) {
-            ballsRef.current = appendRecentBall(ballsRef.current, ball)
-          }
-          lastSequenceRef.current = Math.max(lastSequenceRef.current, history.nextCursor ?? 0)
+          const page = syncRef.current.applySnapshot(
+            match,
+            history.balls ?? [],
+            history.nextCursor ?? cursorBeforeRequest,
+          )
           hasMore = Boolean(history.hasMore)
+          if (hasMore && page.cursor === cursorBeforeRequest && (history.balls ?? []).length === 0) {
+            throw new Error('Ball history pagination made no progress.')
+          }
         }
         if (signal.aborted) return
 
-        const previousMatch = matchRef.current
-        if (previousMatch?.id === match.id && previousMatch.lastDeliverySeq > match.lastDeliverySeq) {
-          match = previousMatch
-        }
-        recoveryPendingRef.current = lastSequenceRef.current < match.lastDeliverySeq
-        matchRef.current = match
-        const currentMatches = matches.map((item) => item.id === match.id ? match : item)
-        setState({
-          status: 'ready',
-          connectionStatus: connectionStatusRef.current,
-          matches: currentMatches,
-          match,
-          balls: ballsRef.current.slice(-DISPLAYED_BALLS),
-          error: null,
-        })
+        const sync = syncRef.current.drain()
+        recoveryPendingRef.current = isRecoveryRequired(sync)
+        publishSyncState(matches)
+        await loadCommentary(signal, match.id)
       } catch (error) {
         if (signal.aborted) return
         setState((current) => ({
@@ -128,7 +193,39 @@ export default function useMatchData() {
       }
     })
     return request
-  }, [])
+  }, [loadCommentary, publishSyncState])
+
+  const reconcileEvents = useCallback((signal) => {
+    if (reconcilePromiseRef.current) {
+      return reconcilePromiseRef.current
+    }
+
+    const reconciliation = (async () => {
+      if (refreshPromiseRef.current) {
+        await refreshPromiseRef.current
+      }
+      if (signal.aborted) return
+
+      let sync = syncRef.current.drain()
+      publishSyncState()
+      recoveryPendingRef.current = isRecoveryRequired(sync)
+      if (!recoveryPendingRef.current) return
+
+      await refresh(signal)
+      if (signal.aborted) return
+      sync = syncRef.current.drain()
+      publishSyncState()
+      recoveryPendingRef.current = isRecoveryRequired(sync)
+    })()
+
+    reconcilePromiseRef.current = reconciliation
+    void reconciliation.finally(() => {
+      if (reconcilePromiseRef.current === reconciliation) {
+        reconcilePromiseRef.current = null
+      }
+    })
+    return reconciliation
+  }, [publishSyncState, refresh])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -149,39 +246,18 @@ export default function useMatchData() {
 
     const receiveEvent = async (event) => {
       if (event.matchId !== matchIdRef.current) return
-      if (event.type === 'DELIVERY') {
-        if (event.seq <= lastSequenceRef.current) return
-        if (event.seq > lastSequenceRef.current + 1) {
-          recoveryPendingRef.current = true
-          await refresh(controller.signal)
-          if (event.seq > lastSequenceRef.current + 1) return
-          if (event.seq <= lastSequenceRef.current) return
-        }
-        lastSequenceRef.current = event.seq
-      } else if (event.type !== 'INNINGS_COMPLETED' && event.type !== 'MATCH_COMPLETED') {
+      if (event.type === 'COMMENTARY') {
+        if (!event.commentary) return
+        commentaryRef.current = mergeCommentary(commentaryRef.current, [event.commentary])
+        setState((current) => ({
+          ...current,
+          commentary: commentaryRef.current,
+          commentaryStatus: 'ready',
+        }))
         return
       }
-
-      const update = applyMatchUpdate(matchRef.current, ballsRef.current, event)
-      matchRef.current = update.match
-      ballsRef.current = update.balls.slice(-50)
-      setState((current) => {
-        const matches = current.matches.map((item) =>
-          item.id === update.match?.id ? update.match : item,
-        )
-        return {
-          ...current,
-          status: 'ready',
-          match: update.match,
-          matches,
-          balls: update.balls.slice(-DISPLAYED_BALLS),
-          error: null,
-        }
-      })
-
-      if (event.type === 'INNINGS_COMPLETED' || event.type === 'MATCH_COMPLETED') {
-        void refresh(controller.signal)
-      }
+      if (!syncRef.current.enqueue(event)) return
+      await reconcileEvents(controller.signal)
     }
 
     const openSocket = () => {
@@ -194,11 +270,13 @@ export default function useMatchData() {
         return
       }
 
-      socket.onopen = () => {
+      socket.onopen = async () => {
         retryDelay = 1000
         recoveryPendingRef.current = true
         setConnectionStatus('connected')
-        void refresh(controller.signal)
+        await refresh(controller.signal)
+        await loadCommentary(controller.signal)
+        await reconcileEvents(controller.signal)
       }
       socket.onmessage = (message) => {
         try {
@@ -225,6 +303,8 @@ export default function useMatchData() {
     const fallbackPoll = async () => {
       if (connectionStatusRef.current === 'connected' && !recoveryPendingRef.current) return
       await refresh(controller.signal)
+      await loadCommentary(controller.signal)
+      await reconcileEvents(controller.signal)
       if (!socket && !reconnectTimer && matchIdRef.current) {
         openSocket()
       }
@@ -242,7 +322,7 @@ export default function useMatchData() {
       clearTimeout(reconnectTimer)
       socket?.close()
     }
-  }, [refresh, retryCount, setConnectionStatus])
+  }, [loadCommentary, reconcileEvents, refresh, retryCount, setConnectionStatus])
 
   const retry = useCallback(() => {
     connectionStatusRef.current = 'connecting'

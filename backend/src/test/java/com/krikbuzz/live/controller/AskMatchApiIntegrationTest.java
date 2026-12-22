@@ -1,0 +1,118 @@
+package com.krikbuzz.live.controller;
+
+import com.krikbuzz.live.entity.BallDelivery;
+import com.krikbuzz.live.entity.ExtraType;
+import com.krikbuzz.live.entity.Match;
+import com.krikbuzz.live.entity.MatchInnings;
+import com.krikbuzz.live.entity.MatchStatus;
+import com.krikbuzz.live.repository.BallDeliveryRepository;
+import com.krikbuzz.live.repository.MatchCommentaryRepository;
+import com.krikbuzz.live.repository.MatchInningsRepository;
+import com.krikbuzz.live.repository.MatchRepository;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
+
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+@ActiveProfiles("test")
+class AskMatchApiIntegrationTest {
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
+    private MatchRepository matchRepository;
+
+    @Autowired
+    private MatchInningsRepository inningsRepository;
+
+    @Autowired
+    private BallDeliveryRepository deliveryRepository;
+
+    @Autowired
+    private MatchCommentaryRepository commentaryRepository;
+
+    @BeforeEach
+    void setUp() {
+        commentaryRepository.deleteAll();
+        inningsRepository.deleteAll();
+        deliveryRepository.deleteAll();
+        matchRepository.deleteAll();
+
+        Match match = new Match(
+                "demo", "Harbor Hawks vs Summit Strikers",
+                "Harbor Hawks", "Summit Strikers", MatchStatus.LIVE
+        );
+        match.setCurrentInnings(2);
+        match.setTotalRuns(75);
+        match.setWickets(3);
+        match.setLegalBalls(60);
+        match.setTargetRuns(151);
+        match.setLastDeliverySeq(63);
+        matchRepository.saveAndFlush(match);
+
+        MatchInnings firstInnings = new MatchInnings(
+                match, 1, "Harbor Hawks", "Summit Strikers", null
+        );
+        firstInnings.setTotalRuns(150);
+        firstInnings.setWickets(8);
+        firstInnings.setLegalBalls(120);
+        firstInnings.setCompleted(true);
+        inningsRepository.save(firstInnings);
+
+        MatchInnings secondInnings = new MatchInnings(
+                match, 2, "Summit Strikers", "Harbor Hawks", 151
+        );
+        secondInnings.setTotalRuns(75);
+        secondInnings.setWickets(3);
+        secondInnings.setLegalBalls(60);
+        inningsRepository.saveAndFlush(secondInnings);
+
+        for (int seq = 61; seq <= 63; seq++) {
+            BallDelivery delivery = new BallDelivery(
+                    match, seq, 2, 10, seq - 60,
+                    "Oliver Bennett", "Arjun Nair",
+                    seq == 63 ? 4 : 1, 0, ExtraType.NONE, false, null
+            );
+            delivery.setTotalRuns(seq == 63 ? 4 : 1);
+            delivery.setLegalDelivery(true);
+            deliveryRepository.save(delivery);
+        }
+        deliveryRepository.flush();
+    }
+
+    @Test
+    void answersFromPersistedScoreAndRecentDeliveriesWhenGeminiIsDisabled() throws Exception {
+        mockMvc.perform(post("/api/matches/demo/ask")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"question\":\"What is the required run rate?\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.source").value("FALLBACK"))
+                .andExpect(jsonPath("$.answer").value(org.hamcrest.Matchers.containsString("75/3")))
+                .andExpect(jsonPath("$.answer").value(org.hamcrest.Matchers.containsString("7.60")))
+                .andExpect(jsonPath("$.answer").value(org.hamcrest.Matchers.containsString("10.3: 4 runs")));
+    }
+
+    @Test
+    void returnsNotFoundForMissingMatchAndRejectsInvalidQuestions() throws Exception {
+        mockMvc.perform(post("/api/matches/missing/ask")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"question\":\"What is the score?\"}"))
+                .andExpect(status().isNotFound());
+
+        mockMvc.perform(post("/api/matches/demo/ask")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"question\":\" \"}"))
+                .andExpect(status().isBadRequest());
+    }
+}

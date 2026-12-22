@@ -1,6 +1,7 @@
 package com.krikbuzz.live.service;
 
 import com.krikbuzz.live.dto.BallResponse;
+import com.krikbuzz.live.dto.CommentaryResponse;
 import com.krikbuzz.live.dto.InningsResponse;
 import com.krikbuzz.live.dto.MatchEventMessage;
 import com.krikbuzz.live.dto.MatchEventType;
@@ -37,6 +38,18 @@ public class MatchEventPublisher {
         publish(MatchEventType.MATCH_COMPLETED, match, delivery, toInningsResponse(innings));
     }
 
+    public void publishCommentary(CommentaryResponse commentary) {
+        applicationEventPublisher.publishEvent(new MatchEventMessage(
+                MatchEventType.COMMENTARY,
+                commentary.matchId(),
+                commentary.deliverySeq(),
+                null,
+                null,
+                null,
+                commentary
+        ));
+    }
+
     private void publish(
             MatchEventType type,
             Match match,
@@ -64,7 +77,8 @@ public class MatchEventPublisher {
                         match.getResult(),
                         match.getLastDeliverySeq()
                 ),
-                completedInnings
+                completedInnings,
+                null
         ));
     }
 

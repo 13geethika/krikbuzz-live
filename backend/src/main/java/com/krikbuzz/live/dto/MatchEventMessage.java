@@ -6,6 +6,7 @@ public record MatchEventMessage(
         long seq,
         BallResponse delivery,
         MatchScoreUpdate score,
-        InningsResponse completedInnings
+        InningsResponse completedInnings,
+        CommentaryResponse commentary
 ) {
 }

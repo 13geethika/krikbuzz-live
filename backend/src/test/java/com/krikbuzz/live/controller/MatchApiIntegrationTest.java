@@ -2,6 +2,7 @@ package com.krikbuzz.live.controller;
 
 import com.krikbuzz.live.entity.ExtraType;
 import com.krikbuzz.live.entity.Match;
+import com.krikbuzz.live.repository.MatchCommentaryRepository;
 import com.krikbuzz.live.entity.MatchInnings;
 import com.krikbuzz.live.entity.MatchStatus;
 import com.krikbuzz.live.repository.BallDeliveryRepository;
@@ -58,6 +59,9 @@ class MatchApiIntegrationTest {
     private BallDeliveryRepository ballDeliveryRepository;
 
     @Autowired
+    private MatchCommentaryRepository commentaryRepository;
+
+    @Autowired
     private MatchSimulationService matchSimulationService;
 
     @Autowired
@@ -65,6 +69,7 @@ class MatchApiIntegrationTest {
 
     @BeforeEach
     void setUp() {
+        commentaryRepository.deleteAll();
         inningsRepository.deleteAll();
         ballDeliveryRepository.deleteAll();
         matchRepository.deleteAll();
@@ -261,6 +266,7 @@ class MatchApiIntegrationTest {
     }
 
     private void replaceDemoMatch(Match match) {
+        commentaryRepository.deleteAll();
         inningsRepository.deleteAll();
         ballDeliveryRepository.deleteAll();
         matchRepository.deleteAll();

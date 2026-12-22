@@ -1,6 +1,6 @@
 # Krikbuzz Live
 
-Krikbuzz Live is a real-time cricket match centre in development. It aims to bring match information, AI-assisted insights and a shared fan experience into one match-day companion. Phases 2 and 2.1 add a persisted demo match, a scheduled ball simulator, match lifecycle rules and bounded history APIs. Phase 3 adds WebSocket score updates with REST recovery and fallback.
+Krikbuzz Live is a real-time cricket match centre in development. It aims to bring match information, AI-assisted insights and a shared fan experience into one match-day companion. The current implementation includes a persisted demo match, scheduled ball simulation, WebSocket score updates with REST recovery, event-triggered cricket commentary, and an Ask the Match assistant grounded in persisted match data.
 
 ## Problem statement
 
@@ -23,7 +23,8 @@ Cricket fans often follow scores, context and community across separate experien
 | Backend | Java 17+, Spring Boot, Spring Web, Spring Data JPA, Bean Validation, Maven |
 | Database | MySQL 8+, Flyway schema migrations |
 | Backend tests | JUnit, Spring Boot Test, Mockito, H2 test profile |
-| Planned integrations | Spring WebSocket, Gemini API, JWT |
+| Integrations | Spring WebSocket, Google Gemini API (optional, server-side) |
+| Planned integrations | JWT authentication |
 
 ## Project structure
 
@@ -33,19 +34,19 @@ krikbuzz-live/
 │   ├── src/
 │   │   ├── api/                 # Axios client and API functions
 │   │   ├── components/          # Shared layout, match centre and status UI
-│   │   ├── hooks/               # Health and polled match state
+│   │   ├── hooks/               # Health and synchronized live match state
 │   │   └── pages/               # Route-level screens
 │   ├── .env.example
 │   └── vite.config.js
 ├── backend/
 │   ├── src/main/java/com/krikbuzz/live/
 │   │   ├── config/              # Startup initialization
-│   │   ├── controller/          # Health, matches and ball history endpoints
+│   │   ├── controller/          # Health, match, ball history, commentary and Ask endpoints
 │   │   ├── dto/                 # API response DTOs
-│   │   ├── entity/              # Match, innings, and ball delivery persistence models
+│   │   ├── entity/              # Match, innings, delivery and commentary persistence models
 │   │   ├── exception/           # API errors and match-not-found handling
 │   │   ├── repository/          # Spring Data JPA repositories
-│   │   ├── service/             # Scoring, queries, simulation and initialization
+│   │   ├── service/             # Scoring, simulation, queries and commentary generation
 │   │   └── websocket/           # Match-scoped WebSocket event delivery
 │   ├── src/main/resources/db/migration/
 │   ├── src/test/
@@ -92,11 +93,34 @@ krikbuzz-live/
 - REST polling remains active while disconnected and during history recovery.
 - Added event serialization/publication and frontend state-update tests. Focused frontend tests pass with Node's built-in test runner.
 
+### Phase 3.1 — implemented
+
+- Score snapshots and delivery cursors are merged monotonically; duplicate/out-of-order lifecycle events are buffered and reconciled with REST recovery.
+- Events received during initial loading or an active recovery are retained until delivery history is contiguous.
+- Reconnect recovery preserves innings completion and terminal match results.
+- Focused frontend tests cover loading/recovery races, duplicate/out-of-order events and disconnect/reconnect completion scenarios.
+
+### Phase 4 — implemented; live Gemini verification pending
+
+- Important persisted events (boundaries, wickets, innings completion and match results) trigger concise commentary generation asynchronously after the scoring transaction commits.
+- Commentary is stored with its match, delivery sequence, over/ball context, event type and source. A database uniqueness constraint and in-process deduplication prevent duplicate event rows.
+- Gemini is an optional backend provider. If disabled, unconfigured or unavailable, verified-data deterministic commentary is stored instead. Generated numeric claims not present in the supplied match context are rejected in favor of fallback text.
+- `GET /api/matches/{id}/commentary?limit=20` returns bounded, newest-first commentary. Newly persisted entries are also sent through the existing match WebSocket.
+- The frontend shows newest-first commentary, event/delivery context and whether the source was Gemini-assisted or deterministic fallback. REST retrieval recovers entries missed during disconnects.
+- H2/provider and frontend merge tests are included. Live calls to Google Gemini and live MySQL deployment have not been verified in this environment.
+
+### Phase 5 — Ask the Match implemented; live Gemini verification pending
+
+- `POST /api/matches/{id}/ask` accepts a validated question and loads the match snapshot, completed innings and latest ten persisted deliveries.
+- Answers can explain the current score, wickets, overs, required runs and required run rate. The AI prompt is restricted to the loaded match facts; responses containing unverified numeric claims use a deterministic answer instead.
+- Ask the Match reuses the backend Gemini client. If Gemini is disabled or unavailable, a deterministic answer is returned from the same persisted context.
+- The React match centre provides suggested questions, loading/error states and a session-local conversation. Conversation history is held in page state only and is not stored in the database.
+- Tests cover API behavior, known match context, missing matches, provider failures and frontend conversation state. Live Gemini and MySQL verification remain pending.
+
 ### Planned for later phases
 
 - User registration/login, JWT authentication and fan/admin roles.
 - Predictions, leaderboard and fan chat.
-- AI commentary and the Ask the Match assistant.
 
 The demo scoreboard is generated by the backend. The frontend does not contain hardcoded live score values.
 
@@ -162,7 +186,9 @@ mvn spring-boot:run
 
 The API listens on port `8080` by default; set `SERVER_PORT` to override it. The startup runner creates the `demo` match only if it is absent. Flyway applies the schema migrations, then Hibernate validates the schema. The simulator begins after startup and attempts a new delivery every three seconds until the match is complete. WebSocket origins are configured with `WEBSOCKET_ALLOWED_ORIGINS`.
 
-Disable simulation for a local session by setting `SIMULATOR_ENABLED=false`. The API remains available, but this phase does not include an endpoint to manually add deliveries.
+Key-event commentary and deterministic fallback are enabled by default. Ask the Match uses deterministic answers unless Gemini is enabled. Set `GEMINI_AI_ENABLED=true` and `GEMINI_API_KEY` in `backend/.env` or the backend process environment to enable Gemini for Ask the Match. Set `AI_COMMENTARY_ENABLED=true` as well if Gemini-generated commentary is wanted. Never put the key in `frontend/.env` or a `VITE_*` variable. `GEMINI_MODEL` may select another supported model. Set `COMMENTARY_GENERATION_ENABLED=false` to suspend automatic commentary generation while retaining the read API.
+
+Disable simulation for a local session by setting `SIMULATOR_ENABLED=false`. The API remains available, but there is no endpoint to manually add deliveries.
 
 ## MySQL database configuration
 
@@ -179,7 +205,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, INDEX, REFERENCES
   ON krikbuzz_db.* TO 'krikbuzz_app'@'localhost';
 ```
 
-The MySQL account needs the DDL privileges for Flyway to create the Phase 2 tables. Scope credentials to this local development database and use an appropriately managed account in deployment.
+The MySQL account needs the DDL privileges for Flyway to create the match, delivery, innings and commentary tables. Scope credentials to this local development database and use an appropriately managed account in deployment.
 
 ### Database tables
 
@@ -188,6 +214,7 @@ The MySQL account needs the DDL privileges for Flyway to create the Phase 2 tabl
 | `cricket_matches` | Match identity, teams, format, lifecycle, current innings score and player rotation state |
 | `match_innings` | Persisted score and completion/result state for each innings |
 | `ball_deliveries` | Every delivery, including illegal deliveries; each row references a match |
+| `match_commentary` | Event-triggered commentary associated with a persisted delivery sequence |
 
 `ball_deliveries` has a database-level unique constraint on `(match_id, sequence_number)`. Sequence numbers advance for every recorded delivery. Over/ball position is based on legal balls; a wide/no-ball repeats the next legal ball position. Flyway migrations live under `backend/src/main/resources/db/migration/`.
 
@@ -203,6 +230,11 @@ The MySQL account needs the DDL privileges for Flyway to create the Phase 2 tabl
 | `DEMO_OVERS_LIMIT` | Backend | Configured demo overs per innings (1–50) | `20` |
 | `DEMO_INNINGS_LIMIT` | Backend | Demo innings count (1–2) | `2` |
 | `WEBSOCKET_ALLOWED_ORIGINS` | Backend | Comma-separated browser origins allowed to connect to WebSockets | `http://localhost:5173,http://127.0.0.1:5173` |
+| `COMMENTARY_GENERATION_ENABLED` | Backend | Enable after-commit commentary processing and deterministic fallback | `true` |
+| `AI_COMMENTARY_ENABLED` | Backend | Allow Gemini-generated event commentary | `false` |
+| `GEMINI_AI_ENABLED` | Backend | Allow Gemini answers for Ask the Match | `false` |
+| `GEMINI_API_KEY` | Backend | Server-side Gemini API key; never expose through `VITE_*` | Set locally when enabling AI |
+| `GEMINI_MODEL` | Backend | Gemini model name used by the provider | `gemini-2.5-flash` |
 | `VITE_API_BASE_URL` | Frontend | Central Axios API prefix | `/api` |
 | `VITE_BACKEND_URL` | Vite dev server | `/api` proxy target | `http://localhost:8080` |
 | `VITE_WEBSOCKET_BASE_URL` | Frontend | Optional WebSocket server base; defaults to the current origin | `http://localhost:8080` |
@@ -217,7 +249,9 @@ Examples are provided in `backend/.env.example` and `frontend/.env.example`. The
 | `GET` | `/api/matches` | Match summaries with score, format, target, result and persisted innings summaries |
 | `GET` | `/api/matches/{id}/balls?cursor={seq}&limit={n}` | Bounded page of deliveries after the exclusive cursor, plus `nextCursor` and `hasMore` |
 | `GET` | `/api/matches/{id}/balls?since={seq}` | Legacy exclusive sequence filter; page size defaults to 20 |
-| `WS` | `/ws/matches/{id}` | JSON delivery, innings-completion and match-completion events after database commit |
+| `GET` | `/api/matches/{id}/commentary?limit={n}` | Up to 100 newest commentary entries with match/delivery context and source |
+| `POST` | `/api/matches/{id}/ask` | Grounded answer using the match snapshot, innings and recent persisted deliveries |
+| `WS` | `/ws/matches/{id}` | JSON delivery, lifecycle and persisted commentary events after database commit |
 
 Example requests:
 
@@ -225,13 +259,19 @@ Example requests:
 curl.exe -i http://localhost:8080/api/health
 curl.exe -i http://localhost:8080/api/matches
 curl.exe -i "http://localhost:8080/api/matches/demo/balls?cursor=0&limit=20"
+curl.exe -i "http://localhost:8080/api/matches/demo/commentary?limit=20"
+curl.exe -i -X POST http://localhost:8080/api/matches/demo/ask `
+  -H "Content-Type: application/json" `
+  -d '{"question":"What is the required run rate?"}'
 ```
 
 An unknown match returns `404`; invalid match IDs, negative cursors, or limits outside 1–100 return `400`. A known match with no deliveries returns an empty `balls` array and `hasMore: false`.
 
+The Ask request body is `{"question":"What is the required run rate?"}`; its response contains `answer` and `source` (`GEMINI` or `FALLBACK`). Questions must be nonblank and no longer than 500 characters.
+
 ## Simulator and scoring
 
-The scheduled simulator produces dot balls, bat runs, wides, no-balls, byes, leg-byes and wickets using rosters consistent with the batting/bowling sides. Simulation is independent of AI, WebSockets and browser polling. Database writes for the delivery and its updated match score share one transaction.
+The scheduled simulator produces dot balls, bat runs, wides, no-balls, byes, leg-byes and wickets using rosters consistent with the batting/bowling sides. Simulation and scoring are independent from commentary generation. Database writes for a delivery and its updated match score share one transaction; commentary generation is dispatched after commit so provider latency cannot hold the scoring transaction open.
 
 Overs are represented as legal balls divided into six-ball overs (for example, 14 legal balls is `2.2`). Wides and no-balls do not count as legal balls; byes and leg-byes do. Run rate is `runs * 6 / legalBalls`, rounded to two decimal places, and is `0.00` before a legal ball is bowled. An innings ends at ten wickets or its configured overs limit. The second innings ends when the chasing team reaches its target or its innings limit; a tied result is persisted. The simulator makes no further writes after completion.
 
@@ -253,21 +293,23 @@ Set-Location backend
 mvn test
 ```
 
-The suite covers scoring/overs/run-rate rules, demo initialization idempotence, delivery sequencing, lifecycle transitions, successful chases, ties, player rotation, bounded cursor pagination, API validation, event payloads and frontend live-state updates. H2 tests disable the scheduled simulator and do not depend on it running continuously.
+The suite covers scoring/overs/run-rate rules, demo initialization idempotence, delivery sequencing, lifecycle transitions, successful chases, ties, player rotation, bounded cursor pagination, API validation, event payloads, commentary fallback/duplicate handling and ordering, Ask the Match context/provider fallback/API validation, and frontend conversation state. H2 tests disable the scheduled simulator and commentary listener; provider behavior is tested with a local fake and does not call Gemini.
 
 For manual runtime verification, start MySQL and Spring Boot, then run the example `curl.exe` requests above. Observe the frontend connection indicator change to live updates; stop the backend WebSocket endpoint to verify automatic reconnection and REST fallback.
 
 ## AI tools usage log
 
-- Copilot assistance was used to inspect and extend the existing project architecture, implement Phase 2 backend/frontend code and tests, and update the technical documentation.
-- The simulator uses deterministic rules with randomized outcomes and contains no AI model/provider integration.
+- Copilot assistance was used to inspect and extend the existing project architecture, implement backend/frontend phases and tests, and update the technical documentation.
+- Gemini calls are made only by the optional backend provider when explicitly enabled and configured; otherwise event commentary is deterministic and uses persisted match facts.
 - Tests and runtime checks that could not be executed in this environment are explicitly identified below.
 
 ## Known limitations
 
-- The system Java is 8 and Maven is not on PATH. The VS Code Java test runner used JDK 25 and the focused H2 backend tests passed; the Spring Boot launch/build attempt failed, so the MySQL Flyway migration and live REST/WebSocket endpoints could not be verified here. The MySQL 8 Windows service is present and running.
+- The latest focused backend test selection passed 9 tests, including Ask API and Phase 4 commentary integration tests. The Java test runner did not discover the standalone `AskMatchServiceTest`; that test still needs execution through the configured project test runner. A prior full VS Code Java test run passed 31 and failed 3: one health-controller test could not mock with the available JDK 25/Byte Buddy combination, and two scoring assertions expected totals inconsistent with the runs-plus-extras rule. System Java is 8 and Maven is unavailable, so a Maven build and live Spring Boot launch were not possible.
+- The frontend test suite (12 tests), lint and production build passed. No live Gemini credentials or external provider calls are required for tests. The Flyway migrations and live MySQL/REST/WebSocket/Gemini flow must be checked against configured services before deployment.
 - The simulator currently assumes one backend instance. Sequence uniqueness is enforced by MySQL, but coordinated multi-instance scheduling/sequence allocation requires a future distributed lock or database-backed allocator.
 - The demo uses a fixed local roster and simplified outcomes; it is not a complete cricket rules engine or production match data feed.
 - WebSockets are unauthenticated and configured for local development origins. Add authentication/authorization and production origin/TLS controls before exposing the endpoint publicly.
-- Predictions, leaderboard, chat, authentication and AI features are planned, not implemented.
+- Ask the Match conversation is held only in frontend memory and is lost when the page is reloaded. Gemini answers remain probabilistic; the deterministic fallback and verified score data are authoritative.
+- Predictions, leaderboard, chat and authentication remain planned.
 - Google Fonts are loaded from Google Fonts when network access is available; local system fallbacks are configured.

@@ -1127,6 +1127,246 @@ button:focus-visible, a:focus-visible {
   font-size: 11px;
 }
 
+.commentary-panel {
+  padding: 0 0 22px;
+}
+
+.commentary-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.commentary-item {
+  padding: 12px 14px;
+  border-left: 2px solid #78936d;
+  background: #f7f8f2;
+}
+
+.commentary-item-meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+  color: #788073;
+  font-family: var(--mono);
+  font-size: 8px;
+}
+
+.commentary-item p {
+  margin: 8px 0;
+  color: #303a31;
+  font-family: var(--serif);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.commentary-source {
+  color: #7d847a;
+  font-family: var(--mono);
+  font-size: 8px;
+  text-transform: uppercase;
+}
+
+.commentary-state,
+.commentary-unavailable-note {
+  margin: 0;
+  color: #777f74;
+  font-size: 11px;
+}
+
+.commentary-unavailable {
+  color: #914c42;
+  font-size: 11px;
+}
+
+.commentary-unavailable p {
+  margin: 0;
+}
+
+.commentary-unavailable-note {
+  margin-top: 10px;
+}
+
+.ask-match-panel {
+  padding: 21px 0 25px;
+  border-top: 1px solid var(--line);
+}
+
+.ask-match-intro {
+  margin: 0 0 12px;
+  color: #777f74;
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.ask-match-suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.ask-match-suggestion {
+  padding: 7px 10px;
+  border: 1px solid #dfe1d7;
+  border-radius: 20px;
+  background: #fffefa;
+  color: #4a654c;
+  cursor: pointer;
+  font-size: 10px;
+}
+
+.ask-match-suggestion:hover:not(:disabled) {
+  border-color: #9baa91;
+  background: #f4f6ef;
+}
+
+.ask-match-suggestion:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}
+
+.ask-match-conversation {
+  display: grid;
+  max-height: 340px;
+  gap: 12px;
+  overflow-y: auto;
+  margin: 14px 0;
+  padding: 0 5px 0 0;
+  list-style: none;
+}
+
+.ask-match-exchange {
+  display: grid;
+  gap: 7px;
+}
+
+.ask-match-question,
+.ask-match-answer {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 5px;
+  font-size: 11px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.ask-match-question {
+  justify-self: end;
+  max-width: 90%;
+  background: #edf1e8;
+  color: #354739;
+}
+
+.ask-match-question strong,
+.ask-match-answer strong {
+  display: block;
+  margin-bottom: 3px;
+  font-family: var(--mono);
+  font-size: 8px;
+  font-weight: 500;
+  text-transform: uppercase;
+}
+
+.ask-match-answer {
+  max-width: 95%;
+  border: 1px solid #e7e8e0;
+  background: #fafaf6;
+  color: #39433a;
+}
+
+.ask-match-answer p {
+  margin: 0;
+}
+
+.ask-match-answer--loading {
+  color: #777f74;
+  font-style: italic;
+}
+
+.ask-match-source {
+  display: inline-block;
+  margin-top: 6px;
+  color: #7d847a;
+  font-family: var(--mono);
+  font-size: 8px;
+  text-transform: uppercase;
+}
+
+.ask-match-error {
+  margin: 0;
+  color: #914c42;
+  font-size: 11px;
+}
+
+.ask-match-form {
+  padding: 10px 12px;
+  border: 1px solid #dfe1d7;
+  background: #fffefa;
+}
+
+.ask-match-form:focus-within {
+  outline: 2px solid #b2c0a9;
+  outline-offset: 2px;
+}
+
+.ask-match-form textarea {
+  display: block;
+  width: 100%;
+  min-height: 46px;
+  resize: vertical;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.ask-match-form textarea::placeholder {
+  color: #92988d;
+}
+
+.ask-match-form-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 7px;
+  color: #858b82;
+  font-family: var(--mono);
+  font-size: 8px;
+}
+
+.ask-match-form-footer button {
+  min-width: 62px;
+  padding: 7px 12px;
+  border: 0;
+  border-radius: 2px;
+  background: var(--green);
+  color: #fffefa;
+  cursor: pointer;
+  font-size: 10px;
+}
+
+.ask-match-form-footer button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  clip-path: inset(50%);
+}
+
 .match-state-card {
   display: flex;
   min-height: 110px;

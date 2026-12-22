@@ -1,8 +1,11 @@
 package com.krikbuzz.live.service;
 
 import com.krikbuzz.live.dto.MatchEventMessage;
+import com.krikbuzz.live.dto.CommentaryResponse;
 import com.krikbuzz.live.dto.MatchEventType;
 import com.krikbuzz.live.entity.BallDelivery;
+import com.krikbuzz.live.entity.CommentaryEventType;
+import com.krikbuzz.live.entity.CommentarySource;
 import com.krikbuzz.live.entity.ExtraType;
 import com.krikbuzz.live.entity.Match;
 import com.krikbuzz.live.entity.MatchInnings;
@@ -70,5 +73,33 @@ class MatchEventPublisherTest {
         assertEquals(MatchEventType.INNINGS_COMPLETED, event.type());
         assertEquals(120, event.completedInnings().runs());
         assertEquals(10, event.completedInnings().wickets());
+    }
+
+    @Test
+    void publishesPersistedCommentaryAsAMatchEvent() {
+        List<Object> events = new ArrayList<>();
+        MatchEventPublisher publisher = new MatchEventPublisher(events::add, new CricketScoringService());
+        CommentaryResponse commentary = new CommentaryResponse(
+                7L,
+                "demo",
+                12,
+                CommentaryEventType.WICKET,
+                CommentarySource.FALLBACK,
+                1,
+                2,
+                1,
+                "Aarav Mehta",
+                "Jack Morgan",
+                "Aarav Mehta is out.",
+                java.time.Instant.parse("2025-01-01T10:00:00Z")
+        );
+
+        publisher.publishCommentary(commentary);
+
+        MatchEventMessage event = (MatchEventMessage) events.get(0);
+        assertEquals(MatchEventType.COMMENTARY, event.type());
+        assertEquals("demo", event.matchId());
+        assertEquals(12, event.seq());
+        assertEquals(commentary, event.commentary());
     }
 }

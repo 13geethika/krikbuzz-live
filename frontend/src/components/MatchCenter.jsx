@@ -1,3 +1,6 @@
+import CommentaryPanel from './CommentaryPanel.jsx'
+import AskMatchPanel from './AskMatchPanel.jsx'
+
 function describeDelivery(ball) {
   if (ball.wicket) {
     return `Wicket${ball.wicketType ? ` · ${ball.wicketType.toLowerCase()}` : ''}`
@@ -9,12 +12,20 @@ function describeDelivery(ball) {
   if (ball.runs === 0) return 'Dot ball'
   return `${ball.totalRuns} run${ball.totalRuns === 1 ? '' : 's'}`
 }
-
 function EmptyHistory() {
   return <p className="ball-history-empty">The first delivery is yet to be bowled.</p>
 }
 
-export default function MatchCenter({ status, connectionStatus, match, balls, error, onRetry }) {
+export default function MatchCenter({
+  status,
+  connectionStatus,
+  match,
+  balls,
+  commentary = [],
+  commentaryStatus = 'loading',
+  error,
+  onRetry,
+}) {
   const battingTeam = match
     ? match.currentInnings % 2 === 1 ? match.team1 : match.team2
     : null
@@ -145,6 +156,12 @@ export default function MatchCenter({ status, connectionStatus, match, balls, er
               </ol>
             )}
           </div>
+          <CommentaryPanel
+            status={commentaryStatus}
+            entries={commentary}
+            onRetry={onRetry}
+          />
+          <AskMatchPanel key={match.id} matchId={match.id} />
         </article>
       )}
     </section>

@@ -27,7 +27,8 @@ public class ApiExceptionHandler {
     @ExceptionHandler({
             ConstraintViolationException.class,
             HandlerMethodValidationException.class,
-            MethodArgumentTypeMismatchException.class
+            MethodArgumentTypeMismatchException.class,
+            MethodArgumentNotValidException.class
     })
     public ResponseEntity<ApiErrorResponse> handleInvalidRequest(
             Exception exception,

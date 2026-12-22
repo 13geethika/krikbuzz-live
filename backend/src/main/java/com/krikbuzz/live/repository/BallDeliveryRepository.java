@@ -11,6 +11,10 @@ public interface BallDeliveryRepository extends JpaRepository<BallDelivery, Long
 
     Optional<BallDelivery> findTopByMatch_IdOrderBySeqDesc(String matchId);
 
+    List<BallDelivery> findTop10ByMatch_IdOrderBySeqDesc(String matchId);
+
+    Optional<BallDelivery> findByMatch_IdAndSeq(String matchId, long seq);
+
     List<BallDelivery> findByMatch_IdAndSeqGreaterThanOrderBySeqAsc(
             String matchId,
             long seq,

@@ -2,9 +2,9 @@
 
 ## 1. Project architecture overview
 
-Krikbuzz Live is a monorepo with a React/Vite single-page client and a separately runnable Spring Boot API. The frontend uses a shared Axios client for REST snapshots/history and a native WebSocket for live events; Vite proxies `/api` and `/ws` to the backend during development. The API persists match, innings and delivery data in MySQL using Spring Data JPA and Flyway migrations.
+Krikbuzz Live is a monorepo with a React/Vite single-page client and a separately runnable Spring Boot API. The frontend uses a shared Axios client for REST snapshots/history/commentary/Ask the Match and a native WebSocket for live events; Vite proxies `/api` and `/ws` to the backend during development. The API persists match, innings, delivery and commentary data in MySQL using Spring Data JPA and Flyway migrations.
 
-Phase 1 established the application shell and health endpoint. Phases 2/2.1 add the demo cricket domain, scoring, finite match lifecycle, scheduled simulation and bounded REST history. Phase 3 adds transaction-committed WebSocket events and REST-based reconnect recovery. Authentication, chat and AI remain future work.
+Phase 1 established the application shell and health endpoint. Phases 2/2.1 add the demo cricket domain, scoring, finite match lifecycle, scheduled simulation and bounded REST history. Phase 3/3.1 add transaction-committed WebSocket events and ordered REST reconnect recovery. Phase 4 adds optional Gemini commentary generation with deterministic fallback. Phase 5 adds Ask the Match, grounded in persisted match context with optional Gemini and deterministic fallback. Authentication, chat, predictions and leaderboard remain future work.
 
 ## 2. High-level architecture
 
@@ -13,6 +13,7 @@ flowchart LR
     Browser[Browser]
     React[React app\nRouter + landing page]
     Hooks[Health and live match hook]
+    AskPanel[Ask the Match panel\nsession-local conversation]
     Axios[Central Axios client]
     Socket[Native WebSocket client]
     Vite[Vite dev server\n/api and /ws proxies]
@@ -27,14 +28,25 @@ flowchart LR
     Scoring[CricketScoringService]
     EventListener[After-commit event listener]
     EventPublisher[MatchEventPublisher]
+    CommentaryListener[Async after-commit commentary listener]
+    CommentaryService[Commentary generation service]
+    Gemini[Optional Gemini provider]
+    GeminiClient[Shared Gemini text client]
+    AskController[AskMatchController]
+    AskService[AskMatchService]
+    AskContext[PersistedAskMatchContextLoader]
+    CommentaryRepo[MatchCommentaryRepository]
     MatchRepo[MatchRepository]
     BallRepo[BallDeliveryRepository]
     Match[(cricket_matches)]
     Ball[(ball_deliveries)]
+    Commentary[(match_commentary)]
 
     Browser --> React
     React --> Hooks
+    React --> AskPanel
     Hooks --> Axios
+    AskPanel --> Axios
     Hooks --> Socket
     Axios --> Vite
     Socket --> Vite
@@ -42,26 +54,42 @@ flowchart LR
     Vite -->|WebSocket| WebSocket
     API --> MatchController --> MatchService --> MatchRepo
     API --> BallController --> HistoryService --> BallRepo
+    API --> AskController --> AskService --> AskContext
+    AskContext --> MatchRepo
+    AskContext --> BallRepo
+    AskContext --> InningsRepo[MatchInningsRepository]
+    AskService --> GeminiClient
     Simulator --> Simulation
     Simulation --> Scoring
     Simulation --> EventPublisher
     EventPublisher --> EventListener
     EventListener --> WebSocket
+    EventPublisher --> CommentaryListener
+    CommentaryListener --> CommentaryService
+    CommentaryService --> Gemini
+    Gemini --> GeminiClient
+    CommentaryService --> CommentaryRepo
+    CommentaryRepo --> Commentary
     Simulation --> MatchRepo
     Simulation --> BallRepo
     MatchRepo --> Match
     BallRepo --> Ball
     Ball -->|match_id foreign key| Match
+    Commentary -->|match and delivery foreign keys| Match
 ```
 
 ## 3. Frontend architecture
 
 - `src/main.jsx` mounts the client under `BrowserRouter`; `src/App.jsx` defines routes and the shared layout.
-- `src/components/` contains the reusable header/footer, backend health status and match centre presentation.
+- `src/components/` contains the reusable header/footer, backend health status, match centre, commentary and Ask the Match panels.
 - `src/pages/` contains route-level page components.
 - `src/api/client.js` creates the shared Axios client and base URL; `health.js` and `matches.js` hold REST functions and the WebSocket connection factory.
 - `src/hooks/useBackendHealth.js` handles health loading/error/retry state.
-- `src/hooks/useMatchData.js` loads initial match/history data, applies WebSocket events by sequence, reconnects with exponential backoff and recovers missing history through REST.
+- `src/hooks/useMatchData.js` loads initial match/history/commentary data, applies WebSocket events by sequence, reconnects with exponential backoff and recovers missing history/commentary through REST.
+- `MatchUpdateBuffer` applies only contiguous delivery sequences, merges score snapshots monotonically, and holds lifecycle events until their associated delivery has been reconciled.
+- `src/components/CommentaryPanel.jsx` renders newest-first commentary, event context and source with loading/empty/unavailable states.
+- `src/components/AskMatchPanel.jsx` submits suggested or typed questions to the API and holds the conversation in component state for the current page session.
+- `src/hooks/askMatchState.js` keeps question, loading, answer and error transitions predictable; conversation data is not persisted.
 - REST history polling continues every three seconds while the socket is unavailable or recovery is pending; connected clients do not rely on regular polling for new scores.
 - `src/styles.css` provides the responsive design and reduced-motion behavior.
 
@@ -72,8 +100,8 @@ Score values and delivery history displayed in the match centre are API response
 | Package | Responsibility |
 | --- | --- |
 | `config` | Startup initialization, WebSocket endpoint and origin configuration |
-| `controller` | HTTP routing and query/path validation |
-| `service` | Scoring, match queries, delivery history, simulation, initialization and event creation |
+| `controller` | HTTP routing, request-body validation and query/path validation |
+| `service` | Scoring, match queries, delivery history, simulation, initialization, commentary and Ask context/generation |
 | `repository` | Spring Data JPA persistence operations |
 | `entity` | `Match`, `BallDelivery`, and status/extra enums |
 | `dto` | API response shapes, without exposing JPA entities |
@@ -92,6 +120,8 @@ Controllers delegate to services. Scoring and persistence are not performed in c
 
 `BallDelivery.innings`, `overNumber` and `ballNumber` snapshot the context at delivery time. `overNumber` is zero-based; `ballNumber` is based on legal balls before the delivery. Wides/no-balls therefore repeat the position of the next legal delivery.
 
+`MatchCommentary` stores one generated or fallback entry per `(match_id, delivery_sequence, event_type)`. It references the match and persisted delivery sequence, and records the innings/over/ball context, batter, bowler, commentary source (`GEMINI` or `FALLBACK`), text and timestamp. The unique database constraint enforces event idempotency even if an event is delivered more than once.
+
 ## 6. Ball simulation flow
 
 1. `DemoMatchInitializer` calls `DemoMatchService` during application startup. It checks the exact ID `demo`; an existing match is left untouched.
@@ -100,6 +130,7 @@ Controllers delegate to services. Scoring and persistence are not performed in c
 4. `CricketScoringService` applies runs, wickets and legal-ball counts. `DemoPlayerRotationService` updates striker/non-striker and chooses a new bowler only at over boundaries.
 5. The simulator ends an innings at ten wickets or the configured overs limit. It saves the innings score, starts the chase with a target, or completes the match on a successful chase/tie/innings limit.
 6. The delivery, match state and innings state are persisted in the same transaction. A failure is logged and a later scheduled tick can continue.
+7. Delivery and lifecycle events are dispatched after commit. A bounded async executor loads the committed delivery, innings and result snapshot, then generates and persists commentary outside the scoring transaction. Provider failures or disabled Gemini use deterministic text built from persisted values.
 
 The simulator does not call AI providers or broadcast over WebSockets. The team rosters are local demo fixtures and switch batting/bowling teams by innings. Completed demo state and historical innings survive backend restarts.
 
@@ -128,6 +159,16 @@ The simulator assigns the legal ball position before applying the current delive
 
 The frontend calls both endpoints through the shared Axios client. Initial history starts near `lastDeliverySeq` rather than sequence zero. Later requests continue after the last cursor; if a page indicates more history, the client fetches the remaining pages and deduplicates by sequence. REST polling runs on a three-second interval; a failed refresh is visible, with retry available.
 
+### `GET /api/matches/{id}/commentary?limit={n}`
+
+`CommentaryController` validates the match ID and a 1–100 limit. `CommentaryQueryService` verifies the match exists and returns a bounded page ordered by creation time and ID descending. The DTO includes event type, source, text, player names and innings/over/ball context. The frontend merges REST results with WebSocket entries by match, sequence and event type to avoid duplicates and keep the newest entry first.
+
+### `POST /api/matches/{id}/ask`
+
+`AskMatchController` validates a `question` request body (1–500 characters) and delegates to `AskMatchService`. `PersistedAskMatchContextLoader` reads the current match, persisted innings summaries and latest ten deliveries in a read-only transaction. It derives current run rate, wickets remaining, balls/overs remaining and required run rate from those records. The transaction completes before the optional Gemini request, keeping provider latency separate from scoring transactions.
+
+The shared Gemini text-generation client is used by both commentary and Ask the Match. The assistant receives only the question and verified match facts. Empty/disabled/failed Gemini responses and answers containing unverified numeric claims use a deterministic answer from the same loaded context. A missing match returns 404; invalid questions return 400. The frontend keeps the resulting conversation in memory for the current page session; it does not create conversation records or alter scoring state.
+
 The Phase 1 `GET /api/health` endpoint and frontend health indicator remain in place.
 
 ## 9. Database persistence and configuration
@@ -140,18 +181,20 @@ Flyway applies versioned schema under `src/main/resources/db/migration/`. V1 cre
 - `ball_deliveries`, with the match foreign key and `(match_id, sequence_number)` unique constraint
 
 V2 adds match format/lifecycle/player state, backfills delivery sequence and existing innings score summaries, and creates `match_innings`.
+V3 creates `match_commentary`, its match/delivery foreign keys, event uniqueness constraint and latest-entry index.
 
-Hibernate is set to `validate`, so it checks migrated schema rather than applying implicit DDL. Create `krikbuzz_db` and grant the local app user the required migration/runtime privileges before startup. Phase 2 tests use an H2 test profile with migrations disabled and `create-drop` schema.
+Hibernate is set to `validate`, so it checks migrated schema rather than applying implicit DDL. Create `krikbuzz_db` and grant the local app user the required migration/runtime privileges before startup. Backend tests use an H2 test profile with migrations disabled and `create-drop` schema.
 
 ## 10. Error-handling approach
 
-API match-not-found errors are returned as structured 404 responses. Invalid path/query values return 400. The frontend displays initial loading, unavailable/error, empty, retry and success states; if REST recovery fails after a score has loaded, it retains the last score and keeps retrying history recovery. The scheduled simulator logs persistence/generation failures instead of silently reporting success.
+API match-not-found errors are returned as structured 404 responses. Invalid path/query values return 400. The frontend displays initial loading, unavailable/error, empty, retry and success states; if REST recovery fails after a score has loaded, it retains the last score and keeps retrying history recovery. Commentary provider failures use the deterministic fallback; commentary API retrieval failures are shown as unavailable without replacing the match score. The scheduled simulator logs persistence/generation failures instead of silently reporting success.
 
 ## 11. Security considerations
 
 - Database credentials are externalized; `.env` files and build outputs are gitignored.
 - The local Vite proxy avoids permissive development CORS configuration.
 - WebSocket connections are restricted to configured allowed origins, but the match endpoint has no authentication or authorization in this phase.
+- Gemini is called only from the backend. `GEMINI_API_KEY` must remain server-side; prompts contain only the question and verified match context needed for Ask, or verified delivery context for commentary. Requests have connect/request timeouts, Gemini invocation defaults off, and provider failures fall back without exposing provider response bodies or credentials in API responses. Ask questions are treated as untrusted input.
 - Authentication, authorization, JWT, rate limiting, production TLS/reverse-proxy settings and deployment secret management are not implemented in Phase 2.
 - The unauthenticated demo endpoints are for local development and must not be exposed as a production match-management API without security controls.
 
@@ -169,11 +212,26 @@ The raw WebSocket endpoint is `/ws/matches/{id}`. `MatchWebSocketHandler` mainta
 
 The frontend ignores duplicate delivery sequence numbers, applies score/lifecycle events, reconnects with exponential backoff and requests missed deliveries using the REST cursor after reconnect. REST polling remains active while disconnected and while history recovery is pending. Multi-instance event delivery will need a broker or equivalent shared event mechanism.
 
-## 14. Future AI integration (planned)
+## 14. Commentary generation and AI integration
 
-AI features should be isolated behind backend provider adapters. Requests should use bounded, verified match context and server-side credentials, with timeouts, quotas, safety controls and observability. Generated output must be distinguished from authoritative score data. No AI provider is configured.
+Phase 4 implements event commentary behind the `CommentaryProvider` interface. `CommentaryEventListener` observes delivery and lifecycle events only after the scoring transaction commits, and dispatches work to the bounded `commentaryTaskExecutor`. `PersistedCommentaryContextLoader` reads the committed match, delivery and innings entities. `GeminiCommentaryProvider` calls the configured Gemini model only when `AI_COMMENTARY_ENABLED=true` and a server-side `GEMINI_API_KEY` is present. `CommentaryGenerationService` rejects generated lines containing numeric claims absent from verified prompt facts; disabled, empty or failed provider responses use `DeterministicCommentaryFallback`. The source is persisted and exposed to clients.
 
-## 15. Important architectural decisions and trade-offs
+Commentary is published to the existing match WebSocket only after its own persistence transaction commits. `GET /api/matches/{id}/commentary` is the authoritative reconnect/recovery source.
+
+Phase 5 adds `AskMatchService`, `AskMatchContextLoader` and `PersistedAskMatchContextLoader`. The loader combines current match state, completed innings and the latest ten persisted deliveries. `AskMatchService` calls the same `GeminiTextGenerationClient` used by commentary when `GEMINI_AI_ENABLED=true`; commentary retains its independent `AI_COMMENTARY_ENABLED` switch. The provider call occurs after the read-only context transaction. If generation is unavailable or unverified numeric claims appear, a deterministic answer is returned. Ask is a request/response REST feature, not a match WebSocket event; it does not mutate or broadcast scoring state.
+
+## 15. Ask the Match data and answer flow
+
+1. The frontend posts a question to `/api/matches/{id}/ask`; questions are not persisted.
+2. The context loader verifies the match exists and reads its current score, innings records and up to ten latest deliveries.
+3. Run rate and chase figures are derived from persisted integer run/ball counts. Overs use the existing scoring formatter.
+4. The context loader transaction ends before Gemini generation begins.
+5. The shared provider is optional; the deterministic fallback uses the same verified snapshot if the feature is disabled, provider fails, or the generated response contains an unverified number.
+6. The frontend adds the answer to page-local state and shows loading/error status. Reloading the page clears the conversation.
+
+Gemini output is not authoritative. The match API and persisted score remain the source of truth; no AI-generated result or statistic is written back into match state.
+
+## 16. Important architectural decisions and trade-offs
 
 - **Flyway plus Hibernate validation:** repeatable, reviewable schema evolution instead of `ddl-auto=update`; requires migration privileges and migration scripts.
 - **Current-innings snapshot plus `MatchInnings`:** the match list reads current state directly while each innings score/result is preserved through transitions.
@@ -185,8 +243,8 @@ AI features should be isolated behind backend provider adapters. Requests should
 
 ## Phase boundary
 
-Implemented: Phase 1 shell/health plus Phase 2/2.1 match, innings and delivery persistence, idempotent demo initialization, limited-overs match lifecycle, player rotation, scheduled simulation, score calculations, bounded history APIs, WebSocket events and reconnecting frontend match updates.
+Implemented: Phase 1 shell/health plus Phase 2/2.1 match, innings and delivery persistence, idempotent demo initialization, limited-overs match lifecycle, player rotation, scheduled simulation, score calculations, bounded history APIs, WebSocket events, ordered REST recovery, Phase 4 event commentary with optional Gemini/fallback/persistence, and Phase 5 Ask the Match with persisted context, optional Gemini/fallback and session-local frontend conversation.
 
-Planned only: authentication/roles, production multi-instance coordination/broker, chat, predictions, leaderboard and AI.
+Planned only: authentication/roles, production multi-instance coordination/broker, chat, predictions and leaderboard.
 
-Runtime verification limitation: focused tests and frontend checks passed, but the local Spring Boot launch/build could not be completed because Maven is unavailable to the system Java toolchain. The MySQL Flyway migration and live REST/WebSocket endpoint were not exercised in this environment.
+Verification: the latest focused backend selection passed 9 tests, including Ask API and commentary integration tests; the Java test runner did not discover the standalone `AskMatchServiceTest`. Frontend's 12 tests, lint and production build passed. A prior full VS Code Java run passed 31 tests and had three environment/baseline failures (one Java 25/Byte Buddy mock incompatibility and two scoring-test expected-total mismatches). System Java is 8 and Maven is unavailable, so Maven packaging, the MySQL Flyway migration, live REST/WebSocket verification and external Gemini calls remain unverified.
