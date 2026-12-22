@@ -1,4 +1,5 @@
 import apiClient from './client.js'
+import { buildMatchWebSocketUrl } from './websocketUrl.js'
 
 export async function fetchMatches(signal) {
   const response = await apiClient.get('/matches', { signal })
@@ -91,7 +92,5 @@ export async function replyToMatchDiscussionMessage(matchId, messageId, message,
 
 export function connectToMatchUpdates(matchId) {
   const baseUrl = import.meta.env.VITE_WEBSOCKET_BASE_URL || window.location.origin
-  const url = new URL(`/ws/matches/${encodeURIComponent(matchId)}`, baseUrl)
-  url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
-  return new WebSocket(url)
+  return new WebSocket(buildMatchWebSocketUrl(matchId, baseUrl))
 }

@@ -19,7 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
         "spring.jpa.hibernate.ddl-auto=validate"
 })
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@ActiveProfiles("mysql-it")
+@ActiveProfiles({"prod", "mysql-it"})
 class MySqlFlywayMigrationIT {
 
     @Autowired

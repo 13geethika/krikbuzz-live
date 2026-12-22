@@ -2,7 +2,7 @@
 
 ## 1. Project architecture overview
 
-Krikbuzz Live is a monorepo with a React/Vite single-page client and a separately runnable Spring Boot API. The frontend uses a shared Axios client for REST snapshots/history/commentary/Ask the Match/predictions/discussion and a native WebSocket for live events; Vite proxies `/api` and `/ws` to the backend during development. The API persists match, innings, delivery, commentary, prediction and discussion data in MySQL using Spring Data JPA and Flyway migrations. Maven Wrapper pins the backend build tool and a GitHub Actions workflow verifies both application builds and MySQL migrations.
+Krikbuzz Live is a monorepo with a React/Vite single-page client and a separately runnable Spring Boot API. The frontend uses a shared Axios client for REST snapshots/history/commentary/Ask the Match/predictions/discussion and a native WebSocket for live events; Vite proxies `/api` and `/ws` to the backend during development, while production builds use configured API and WebSocket origins. The API persists match, innings, delivery, commentary, prediction and discussion data in MySQL using Spring Data JPA and Flyway migrations. Maven Wrapper pins the backend build tool and a GitHub Actions workflow verifies both application builds and MySQL migrations.
 
 Phase 1 established the application shell and health endpoint. Phases 2/2.1 add the demo cricket domain, scoring, finite match lifecycle, scheduled simulation and bounded REST history. Phase 3/3.1 add transaction-committed WebSocket events and ordered REST reconnect recovery. Phase 4 adds optional Gemini commentary generation with deterministic fallback. Phase 5 adds Ask the Match, grounded in persisted match context with optional Gemini and deterministic fallback. Phase 6 adds persisted fan predictions, deterministic scoring, a match leaderboard and WebSocket result events. Phase 7 adds match-specific persistent discussion, replies, pagination and WebSocket recovery. Production identity, moderation and abuse controls remain future work.
 
@@ -122,12 +122,15 @@ flowchart LR
     Leaderboard --> Participants
 ```
 
+The production hosting layout is separate from the local Vite proxy: a static frontend host connects over HTTPS/WSS to one Spring Boot container, which connects to a managed MySQL instance. This is a recommended target architecture and has not yet been deployed.
+
 ## 3. Frontend architecture
 
 - `src/main.jsx` mounts the client under `BrowserRouter`; `src/App.jsx` defines routes and the shared layout.
 - `src/components/` contains the reusable header/footer, backend health status, match centre, commentary, Ask, prediction and discussion panels.
 - `src/pages/` contains route-level page components.
 - `src/api/client.js` creates the shared Axios client and base URL; `health.js` and `matches.js` hold REST functions and the WebSocket connection factory.
+- `VITE_API_BASE_URL` may be a same-origin `/api` path or a full HTTPS API base. `VITE_WEBSOCKET_BASE_URL` selects the backend origin; HTTPS is upgraded to WSS and explicit WSS URLs remain secure. `VITE_BACKEND_URL` is used only by the Vite development proxy.
 - `src/hooks/useBackendHealth.js` handles health loading/error/retry state.
 - `src/hooks/useMatchData.js` loads initial match/history/commentary data, applies WebSocket events by sequence, reconnects with exponential backoff and recovers missing history/commentary through REST. It forwards persisted discussion events to the panel.
 - `MatchUpdateBuffer` applies only contiguous delivery sequences, merges score snapshots monotonically, and holds lifecycle events until their associated delivery has been reconciled.
@@ -146,7 +149,7 @@ Score values and delivery history displayed in the match centre are API response
 
 | Package | Responsibility |
 | --- | --- |
-| `config` | Startup initialization, WebSocket endpoint and origin configuration |
+| `config` | Startup initialization, REST CORS allowlist, WebSocket endpoint and origin configuration |
 | `controller` | HTTP routing and request validation, including fan prediction endpoints |
 | `service` | Scoring, match queries, delivery history, simulation, initialization, commentary, Ask context/generation, prediction submission and resolution |
 | `repository` | Spring Data JPA persistence operations, including predictions and ranked leaderboard queries |
@@ -244,7 +247,7 @@ The Phase 1 `GET /api/health` endpoint and frontend health indicator remain in p
 
 ## 9. Database persistence and configuration
 
-The MySQL datasource uses `DB_URL`, `DB_USERNAME` and `DB_PASSWORD`. `backend/.env.example` documents the variables; the existing `spring-dotenv` integration can load a local backend `.env`, or process environment values can be exported. Credentials must not be committed or exposed through `VITE_*` values.
+The MySQL datasource uses `DB_URL`, `DB_USERNAME` and `DB_PASSWORD`. `backend/.env.example` documents local configuration; the existing `spring-dotenv` integration can load a local backend `.env`, or process environment values can be exported. Credentials must not be committed or exposed through `VITE_*` values.
 
 Flyway applies versioned schema under `src/main/resources/db/migration/`. V1 creates:
 
@@ -260,6 +263,8 @@ Hibernate is set to `validate`, so it checks migrated schema rather than applyin
 
 The `mysql-it` Maven profile runs a separate MySQL-backed migration test. Its `mysql-it` Spring profile connects to the configured `DB_URL`, runs Flyway with checksum validation, validates JPA mappings, and checks expected table and foreign-key metadata. Run it against a disposable schema because Flyway may apply any unapplied migrations. GitHub Actions provisions a fresh MySQL 8.0.45 database for this profile. Locally, versions V1–V5 were checksum-validated and Hibernate successfully validated mappings against the existing database; no historical match data was cleared or rewritten. A fresh-schema run in CI remains pending until the workflow executes.
 
+The `prod` Spring profile keeps Hibernate in `validate` mode, enables Flyway migration/checksum validation, disables Flyway clean operations, trusts forwarded headers from the hosting proxy, and enables graceful shutdown. Flyway can use `DB_MIGRATION_USERNAME`/`DB_MIGRATION_PASSWORD` independently; if unset, it falls back to the datasource credentials. Spring Boot runs Flyway during application startup before JPA schema validation and application readiness.
+
 ## 10. Error-handling approach
 
 API match-not-found errors are returned as structured 404 responses. Invalid path/query values return 400. The frontend displays initial loading, unavailable/error, empty, retry and success states; if REST recovery fails after a score has loaded, it retains the last score and keeps retrying history recovery. Commentary provider failures use the deterministic fallback; commentary API retrieval failures are shown as unavailable without replacing the match score. The scheduled simulator logs persistence/generation failures instead of silently reporting success.
@@ -272,9 +277,10 @@ Discussion returns structured 404 errors for missing matches or parent messages,
 
 - Database credentials are externalized; `.env` files and build outputs are gitignored.
 - The local Vite proxy avoids permissive development CORS configuration.
-- WebSocket connections are restricted to configured allowed origins, but the match endpoint has no authentication or authorization in this phase.
+- REST and WebSocket connections are restricted to exact configured frontend origins (`CORS_ALLOWED_ORIGINS` and `WEBSOCKET_ALLOWED_ORIGINS`); API CORS does not enable credentials.
+- WebSocket connections have no authentication or authorization in this phase.
 - Gemini is called only from the backend. `GEMINI_API_KEY` must remain server-side; prompts contain only the question and verified match context needed for Ask, or verified delivery context for commentary. Requests have connect/request timeouts, Gemini invocation defaults off, and provider failures fall back without exposing provider response bodies or credentials in API responses. Ask questions are treated as untrusted input.
-- Authentication, authorization, JWT, rate limiting, production TLS/reverse-proxy settings and deployment secret management remain unimplemented.
+- Authentication, authorization, JWT, rate limiting, production identity, and deployment secret management remain unimplemented. TLS termination and trusted proxy configuration must be provided by the hosting platform.
 - The unauthenticated demo endpoints are for local development and must not be exposed as a production match-management API without security controls.
 - Fan predictions use a browser-local participant ID supplied by the client; it is not an identity boundary. Do not use the leaderboard for prizes or trust-sensitive purposes until authenticated participants and abuse controls exist.
 - Discussion also uses the browser-local participant ID; users can spoof identity or post repeatedly. Authentication, moderation, rate limiting, reporting and spam prevention are not implemented. The endpoint is a local demo feature, not a production-ready public chat service.
@@ -338,10 +344,35 @@ When an over reaches six legal deliveries or an innings ends, resolution totals 
 
 The GitHub Actions workflow selects Temurin Java 21 and pins Node 22.12.0 and MySQL 8.0.45. It runs `mvnw -Pmysql-it clean verify`, frontend `npm ci`/tests/lint/build, then rebuilds the backend JAR and compares the bytes. Successful runs upload the executable Spring Boot JAR and `frontend/dist/` as CI artifacts. Locally, the Maven JAR was rebuilt twice with identical SHA-256; the MySQL profile, frontend tests, lint and production build also passed. The Java major version allows the action to select an available Java 21 build.
 
+`backend/Dockerfile` packages the application in a Java 21 multi-stage image and runs it as a non-root user. `backend/.dockerignore` excludes local environment files and build output. The image defaults to the `prod` Spring profile and consumes the host-provided `PORT`; CI currently verifies the JAR, not the container image.
+
+## 19. Hosting topology and deployment flow
+
+Recommended deployment:
+
+```mermaid
+flowchart LR
+    Browser[Browser]
+    Pages[Cloudflare Pages\nReact/Vite static build]
+    Api[Railway or other container host\nSpring Boot: one replica]
+    Db[(Managed MySQL\nsame region/private network)]
+    Browser -->|HTTPS REST| Pages
+    Browser -->|HTTPS and WSS| Api
+    Pages -->|VITE_API_BASE_URL| Api
+    Pages -->|VITE_WEBSOCKET_BASE_URL| Api
+    Api -->|DB_URL / TLS| Db
+```
+
+The frontend is built with `VITE_API_BASE_URL=https://<api-domain>/api` and `VITE_WEBSOCKET_BASE_URL=https://<api-domain>`. The WebSocket client upgrades the HTTPS origin to WSS. The backend allowlists the exact frontend origin for both REST CORS and WebSocket handshakes. Cloudflare Pages uses `frontend/public/_redirects` to route unknown SPA paths to `index.html`.
+
+The backend container sets `SPRING_PROFILES_ACTIVE=prod`, listens on `PORT` (falling back to `SERVER_PORT`/8080), and serves `/api/health` for the host health check. On startup it connects to MySQL, applies pending Flyway migrations, validates applied migration checksums, validates Hibernate mappings, and runs the demo initializer. A migration failure prevents successful startup. Supply DDL-capable Flyway credentials or configure the optional dedicated migration credentials; the application account can otherwise remain DML-scoped.
+
+Deploy one API replica only: ball sequence allocation, simulator scheduling and WebSocket sessions are not coordinated across instances. Before public deployment, add authentication and authorization for write endpoints, discussion moderation/rate limiting, and authenticated participant identities. No hosting account, domain or production database is connected, and the local Docker engine is unavailable; the image and deployed health/WebSocket flow remain unverified.
+
 ## Phase boundary
 
 Implemented: Phase 1 shell/health plus Phase 2/2.1 match, innings and delivery persistence, idempotent demo initialization and legacy-state repair, limited-overs match lifecycle, player rotation, scheduled simulation, score calculations, bounded history APIs, WebSocket events, ordered REST recovery, Phase 4 event commentary with optional Gemini/fallback/persistence, Phase 5 Ask the Match with persisted context and deterministic fallback, Phase 6 match predictions/leaderboard, and Phase 7 match discussion with persisted replies, bounded pagination, WebSocket events and REST reconnect recovery. A configurable `DEMO_MATCH_ID` archives previous live demo runs without deleting match history.
 
 Planned only: authentication/roles, production multi-instance coordination/broker, moderation and production community safeguards.
 
-Phase 8 adds an H2 cross-feature workflow test, a random-port HTTP/WebSocket integration test, and a MySQL migration verification profile. Shared H2 test data is cleared in foreign-key order before each integration test. The current MySQL database passed Flyway checksum validation and Hibernate schema validation; CI is configured to exercise a fresh schema. External Gemini calls remain unverified.
+Phase 8 adds an H2 cross-feature workflow test, a random-port HTTP/WebSocket integration test, and a MySQL migration verification profile. Shared H2 test data is cleared in foreign-key order before each integration test. The current MySQL database passed Flyway checksum validation and Hibernate schema validation; CI is configured to exercise a fresh schema. Phase 10 adds production profile settings, CORS allowlisting, secure configurable WebSocket URLs, SPA fallback, and a non-root Docker image. External Gemini calls and deployment remain unverified.

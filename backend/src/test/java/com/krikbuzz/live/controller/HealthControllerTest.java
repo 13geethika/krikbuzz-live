@@ -1,20 +1,27 @@
 package com.krikbuzz.live.controller;
 
+import com.krikbuzz.live.config.ApiCorsConfig;
 import com.krikbuzz.live.dto.HealthResponse;
 import com.krikbuzz.live.service.HealthService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Import;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.http.MediaType;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 
 import static org.mockito.BDDMockito.given;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(HealthController.class)
+@Import(ApiCorsConfig.class)
+@TestPropertySource(properties = "app.cors.allowed-origins=https://fans.example")
 class HealthControllerTest {
 
     @Autowired
@@ -30,5 +37,20 @@ class HealthControllerTest {
         mockMvc.perform(get("/api/health").accept(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk())
                 .andExpect(content().json("{\"status\":\"ok\"}"));
+    }
+
+    @Test
+    void allowsPreflightRequestsOnlyFromConfiguredFrontendOrigins() throws Exception {
+        mockMvc.perform(options("/api/health")
+                        .header("Origin", "https://fans.example")
+                        .header("Access-Control-Request-Method", "GET"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Access-Control-Allow-Origin", "https://fans.example"));
+
+        mockMvc.perform(options("/api/health")
+                        .header("Origin", "https://untrusted.example")
+                        .header("Access-Control-Request-Method", "GET"))
+                .andExpect(status().isForbidden())
+                .andExpect(header().doesNotExist("Access-Control-Allow-Origin"));
     }
 }
