@@ -336,7 +336,7 @@ When an over reaches six legal deliveries or an innings ends, resolution totals 
 
 `backend/mvnw` and `backend/mvnw.cmd` use Maven Wrapper 3.3.2 scripts to provision Maven 3.9.12. The Maven distribution URL and SHA-256 are committed in `backend/.mvn/wrapper/maven-wrapper.properties`; no Maven installation or downloaded wrapper JAR is required. `project.build.outputTimestamp` normalizes archive timestamps and the Maven JAR plugin is explicitly versioned.
 
-The GitHub Actions workflow pins Java 21.0.13.1+2, Node 22.12.0 and MySQL 8.0.45. It runs `mvnw -Pmysql-it clean verify`, frontend `npm ci`/tests/lint/build, then rebuilds the backend JAR and compares the bytes. Successful runs upload the executable Spring Boot JAR and `frontend/dist/` as CI artifacts. Locally, the Maven JAR was rebuilt twice with identical SHA-256; the MySQL profile, frontend tests, lint and production build also passed. The workflow definition is committed but has not yet been executed by GitHub.
+The GitHub Actions workflow selects Temurin Java 21 and pins Node 22.12.0 and MySQL 8.0.45. It runs `mvnw -Pmysql-it clean verify`, frontend `npm ci`/tests/lint/build, then rebuilds the backend JAR and compares the bytes. Successful runs upload the executable Spring Boot JAR and `frontend/dist/` as CI artifacts. Locally, the Maven JAR was rebuilt twice with identical SHA-256; the MySQL profile, frontend tests, lint and production build also passed. The Java major version allows the action to select an available Java 21 build.
 
 ## Phase boundary
 
