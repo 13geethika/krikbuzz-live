@@ -46,7 +46,8 @@ public class PersistedAskMatchContextLoader implements AskMatchContextLoader {
 
         String battingTeam = match.getCurrentInnings() % 2 == 1 ? match.getTeam1() : match.getTeam2();
         String bowlingTeam = match.getCurrentInnings() % 2 == 1 ? match.getTeam2() : match.getTeam1();
-        List<MatchInnings> matchInnings = inningsRepository.findByMatch_IdOrderByInningsNumberAsc(matchId);
+        List<MatchInnings> matchInnings = inningsRepository
+                .findByMatch_IdAndCycleNumberOrderByInningsNumberAsc(matchId, match.getCurrentCycle());
         MatchInnings currentInnings = matchInnings.stream()
                 .filter(innings -> innings.getInningsNumber() == match.getCurrentInnings())
                 .findFirst()
@@ -73,7 +74,7 @@ public class PersistedAskMatchContextLoader implements AskMatchContextLoader {
                 ))
                 .toList();
         List<AskMatchContext.DeliveryFact> recentDeliveries = deliveryRepository
-                .findTop10ByMatch_IdOrderBySeqDesc(matchId).stream()
+                .findTop10ByMatch_IdAndCycleNumberOrderBySeqDesc(matchId, match.getCurrentCycle()).stream()
                 .sorted(Comparator.comparingLong(BallDelivery::getSeq))
                 .map(this::toDeliveryFact)
                 .toList();

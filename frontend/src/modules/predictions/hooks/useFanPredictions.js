@@ -46,7 +46,7 @@ export default function useFanPredictions({
   })
   const { id: participantId, error: participantError } = participant
   const [state, dispatch] = useReducer(fanPredictionReducer, initialFanPredictionState)
-  const [predictedRuns, setPredictedRuns] = useState('0')
+  const [predictedRunBucket, setPredictedRunBucket] = useState('0')
   const [wicketInOver, setWicketInOver] = useState(false)
   const [retryCount, setRetryCount] = useState(0)
 
@@ -108,6 +108,8 @@ export default function useFanPredictions({
     predictionWindow?.submittedPrediction ? [predictionWindow.submittedPrediction] : [],
     results,
   ).find((prediction) => (
+    (prediction.cycleNumber ?? 1) === (match.currentCycle ?? 1)
+    &&
     prediction.innings === predictionWindow?.innings
     && prediction.overNumber === predictionWindow?.overNumber
   ))
@@ -122,7 +124,7 @@ export default function useFanPredictions({
         participantId,
         innings: predictionWindow.innings,
         overNumber: predictionWindow.overNumber,
-        predictedRuns: Number(predictedRuns),
+        predictedRunBucket: Number(predictedRunBucket),
         wicketInOver,
       })
       dispatch({ type: 'submit-success', prediction })
@@ -141,10 +143,10 @@ export default function useFanPredictions({
     participantError,
     participantId,
     predictionWindow,
-    predictedRuns,
+    predictedRunBucket,
     retry,
     results,
-    setPredictedRuns,
+    setPredictedRunBucket,
     setWicketInOver,
     state,
     submittedPrediction,

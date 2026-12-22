@@ -151,6 +151,43 @@ class CommentaryApiIntegrationTest extends MatchIntegrationTestSupport {
         });
     }
 
+    @Test
+    void retainsTheCompletedCycleResultInAsynchronousMatchCommentary() {
+        commentaryRepository.deleteAll();
+        inningsRepository.deleteAll();
+        ballDeliveryRepository.deleteAll();
+        matchRepository.deleteAll();
+        matchRepository.saveAndFlush(new Match(
+                "demo", "Harbor Hawks vs Summit Strikers",
+                "Harbor Hawks", "Summit Strikers", MatchStatus.LIVE, 1, 2
+        ));
+
+        for (int ball = 0; ball < 6; ball++) {
+            matchSimulationService.recordDelivery(
+                    "demo", "Aarav Mehta", "Jack Morgan",
+                    new DeliveryOutcome(0, 0, ExtraType.NONE, false, null)
+            );
+        }
+        matchSimulationService.recordDelivery(
+                "demo", "Oliver Bennett", "Arjun Nair",
+                new DeliveryOutcome(1, 0, ExtraType.NONE, false, null)
+        );
+
+        Awaitility.await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> {
+            MatchCommentary resultCommentary = commentaryRepository.findAll().stream()
+                    .filter(item -> item.getEventType() == CommentaryEventType.MATCH_COMPLETED)
+                    .findFirst()
+                    .orElseThrow();
+            org.junit.jupiter.api.Assertions.assertTrue(
+                    resultCommentary.getCommentaryText().contains("Summit Strikers won by 10 wickets")
+            );
+        });
+        org.junit.jupiter.api.Assertions.assertEquals(MatchStatus.LIVE,
+                matchRepository.findById("demo").orElseThrow().getStatus());
+        org.junit.jupiter.api.Assertions.assertEquals(2,
+                matchRepository.findById("demo").orElseThrow().getCurrentCycle());
+    }
+
     private BallDelivery delivery(Match match, long seq) {
         BallDelivery delivery = new BallDelivery(
                 match, seq, 1, 0, (int) seq, "Aarav Mehta", "Jack Morgan",

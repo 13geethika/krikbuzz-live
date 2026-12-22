@@ -12,15 +12,16 @@ export default function FanPredictionsPanel({
     participantError,
     participantId,
     predictionWindow,
-    predictedRuns,
+    predictedRunBucket,
     retry,
     results,
-    setPredictedRuns,
+    setPredictedRunBucket,
     setWicketInOver,
     state,
     submittedPrediction,
     wicketInOver,
   } = useFanPredictions({ match, connectionStatus, predictionEvents, enabled })
+  const runBucketLabel = (bucket) => ['0–5 runs', '6–10 runs', '11+ runs'][bucket] ?? 'Unknown bucket'
 
   return (
     <section className="fan-predictions-panel" aria-labelledby="fan-predictions-title">
@@ -61,25 +62,25 @@ export default function FanPredictionsPanel({
           {submittedPrediction ? (
             <div className="prediction-submitted" role="status">
               <p>
-                Your pick: <strong>{submittedPrediction.predictedRuns} runs</strong>,
+                Your pick: <strong>{runBucketLabel(submittedPrediction.predictedRunBucket)}</strong>,
                 {' '}{submittedPrediction.wicketInOver ? 'wicket expected' : 'no wicket expected'}.
               </p>
               <span>{submittedPrediction.resolved
-                ? `Result: ${submittedPrediction.actualRuns} runs · ${submittedPrediction.actualWicketInOver ? 'wicket' : 'no wicket'} · ${submittedPrediction.pointsAwarded} points`
+                ? `Result: ${submittedPrediction.actualRuns} runs (${runBucketLabel(submittedPrediction.actualRunBucket)}) · ${submittedPrediction.actualWicketInOver ? 'wicket' : 'no wicket'} · ${submittedPrediction.pointsAwarded} points`
                 : 'Submitted · result will be settled when the over ends.'}</span>
             </div>
           ) : (
             <form className="prediction-form" onSubmit={handleSubmit}>
               <label>
-                Runs in this over
-                <input
-                  type="number"
-                  min="0"
-                  max="99"
-                  required
-                  value={predictedRuns}
-                  onChange={(change) => setPredictedRuns(change.target.value)}
-                />
+                Runs bucket
+                <select
+                  value={predictedRunBucket}
+                  onChange={(change) => setPredictedRunBucket(change.target.value)}
+                >
+                  <option value="0">0–5 runs</option>
+                  <option value="1">6–10 runs</option>
+                  <option value="2">11+ runs</option>
+                </select>
               </label>
               <label className="prediction-checkbox">
                 <input
@@ -94,6 +95,10 @@ export default function FanPredictionsPanel({
               </button>
             </form>
           )}
+          <p className="prediction-scoring-note">
+            Scoring: 10 points for the correct bucket, 3 for an adjacent bucket, otherwise 0.
+            Wicket picks are used as leaderboard tie-breakers, not awarded points.
+          </p>
         </div>
       )}
 
@@ -119,8 +124,8 @@ export default function FanPredictionsPanel({
             {results.map((prediction) => (
               <li key={prediction.id}>
                 <div>
-                  <strong>Innings {prediction.innings} · Over {prediction.overNumber + 1}</strong>
-                  <span>{prediction.predictedRuns} runs · {prediction.wicketInOver ? 'wicket' : 'no wicket'}</span>
+                  <strong>Cycle {prediction.cycleNumber ?? 1} · Innings {prediction.innings} · Over {prediction.overNumber + 1}</strong>
+                  <span>{runBucketLabel(prediction.predictedRunBucket)} · {prediction.wicketInOver ? 'wicket' : 'no wicket'}</span>
                 </div>
                 <span className="prediction-points">
                   {prediction.resolved

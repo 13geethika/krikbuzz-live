@@ -54,6 +54,7 @@ public class BallHistoryService {
         List<BallResponse> balls = deliveries.stream()
                 .map(delivery -> new BallResponse(
                         delivery.getSeq(),
+                        delivery.getCycleNumber(),
                         delivery.getInnings(),
                         delivery.getOverNumber(),
                         delivery.getBallNumber(),

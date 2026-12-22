@@ -45,6 +45,9 @@ public class BallDelivery {
     @Column(nullable = false)
     private int innings;
 
+    @Column(name = "cycle_number", nullable = false)
+    private int cycleNumber;
+
     @Column(name = "over_number", nullable = false)
     private int overNumber;
 
@@ -99,8 +102,28 @@ public class BallDelivery {
             boolean wicket,
             String wicketType
     ) {
+        this(match, seq, 1, innings, overNumber, ballNumber, batsman, bowler,
+                runs, extras, extraType, wicket, wicketType);
+    }
+
+    public BallDelivery(
+            Match match,
+            long seq,
+            int cycleNumber,
+            int innings,
+            int overNumber,
+            int ballNumber,
+            String batsman,
+            String bowler,
+            int runs,
+            int extras,
+            ExtraType extraType,
+            boolean wicket,
+            String wicketType
+    ) {
         this.match = match;
         this.seq = seq;
+        this.cycleNumber = cycleNumber;
         this.innings = innings;
         this.overNumber = overNumber;
         this.ballNumber = ballNumber;
@@ -134,6 +157,10 @@ public class BallDelivery {
 
     public int getInnings() {
         return innings;
+    }
+
+    public int getCycleNumber() {
+        return cycleNumber;
     }
 
     public int getOverNumber() {

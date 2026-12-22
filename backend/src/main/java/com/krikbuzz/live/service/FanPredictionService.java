@@ -58,9 +58,10 @@ public class FanPredictionService {
 
         PredictionWindow current = window.get();
         PredictionResponse submitted = predictionRepository
-                .findByMatch_IdAndParticipant_ParticipantIdAndInningsNumberAndOverNumber(
+                .findByMatch_IdAndParticipant_ParticipantIdAndCycleNumberAndInningsNumberAndOverNumber(
                         matchId,
                         participantId,
+                        match.getCurrentCycle(),
                         current.innings(),
                         current.overNumber()
                 )
@@ -89,9 +90,10 @@ public class FanPredictionService {
             throw new PredictionConflictException("That prediction over has started or is no longer upcoming.");
         }
         Optional<MatchPrediction> existing = predictionRepository
-                .findByMatch_IdAndParticipant_ParticipantIdAndInningsNumberAndOverNumber(
+                .findByMatch_IdAndParticipant_ParticipantIdAndCycleNumberAndInningsNumberAndOverNumber(
                         matchId,
                         request.participantId(),
+                        match.getCurrentCycle(),
                         window.innings(),
                         window.overNumber()
                 );
@@ -103,9 +105,10 @@ public class FanPredictionService {
         MatchPrediction prediction = predictionRepository.save(new MatchPrediction(
                 match,
                 participant,
+                match.getCurrentCycle(),
                 window.innings(),
                 window.overNumber(),
-                request.predictedRuns(),
+                request.predictedRunBucket(),
                 request.wicketInOver()
         ));
         return toResponse(prediction);
@@ -115,7 +118,7 @@ public class FanPredictionService {
     public PredictionResultsResponse getResults(String matchId, String participantId) {
         findMatch(matchId);
         List<PredictionResponse> predictions = predictionRepository
-                .findByMatch_IdAndParticipant_ParticipantIdOrderByInningsNumberDescOverNumberDescIdDesc(
+                .findByMatch_IdAndParticipant_ParticipantIdOrderByCycleNumberDescInningsNumberDescOverNumberDescIdDesc(
                         matchId,
                         participantId
                 )
@@ -160,7 +163,9 @@ public class FanPredictionService {
 
         int nextOver = match.getLegalBalls() / 6;
         Optional<com.krikbuzz.live.entity.BallDelivery> latestDelivery = deliveryRepository
-                .findTopByMatch_IdAndInningsOrderBySeqDesc(match.getId(), match.getCurrentInnings());
+                .findTopByMatch_IdAndCycleNumberAndInningsOrderBySeqDesc(
+                        match.getId(), match.getCurrentCycle(), match.getCurrentInnings()
+                );
         if (latestDelivery.isPresent() && latestDelivery.get().getOverNumber() >= nextOver) {
             nextOver = latestDelivery.get().getOverNumber() + 1;
         }
@@ -207,17 +212,23 @@ public class FanPredictionService {
                 prediction.getMatch().getId(),
                 prediction.getParticipant().getParticipantId(),
                 prediction.getParticipant().getDisplayName(),
+                prediction.getCycleNumber(),
                 prediction.getInningsNumber(),
                 prediction.getOverNumber(),
-                prediction.getPredictedRuns(),
+                prediction.getPredictedRunBucket(),
                 prediction.isPredictedWicket(),
                 prediction.getActualRuns(),
+                prediction.getActualRuns() == null ? null : runBucket(prediction.getActualRuns()),
                 prediction.getActualWicket(),
                 prediction.getPointsAwarded(),
                 prediction.isResolved(),
                 prediction.getCreatedAt(),
                 prediction.getResolvedAt()
         );
+    }
+
+    private int runBucket(int runs) {
+        return runs <= 5 ? 0 : runs <= 10 ? 1 : 2;
     }
 
     private record PredictionWindow(int innings, int overNumber) {

@@ -7,6 +7,7 @@ import useBackendHealth from '../../../hooks/useBackendHealth.js'
 import MatchGroup from '../../matches/components/MatchGroup.jsx'
 import FeaturedMatch from '../components/FeaturedMatch.jsx'
 import useMatchData from '../../live-score/hooks/useMatchData.js'
+import RecentDeliveries from '../../live-score/components/RecentDeliveries.jsx'
 
 export default function HomePage() {
   const health = useBackendHealth()
@@ -18,33 +19,13 @@ export default function HomePage() {
   const recentResults = matchData.matches.filter((match) => (
     ['COMPLETED', 'ARCHIVED'].includes(match.status)
   ))
-  const liveMatch = liveMatches[0] ?? null
+  const liveMatch = liveMatches.find((match) => match.id === 'demo')
+    ?? liveMatches[0]
+    ?? matchData.matches.find((match) => match.id === 'demo')
+    ?? null
 
   return (
     <div className="home-page page-wrap">
-      <section className="home-hero" aria-labelledby="home-title">
-        <div className="home-hero__copy">
-          <p className="eyebrow"><span className="eyebrow__dot" /> THE MATCH, IN EVERY MOMENT</p>
-          <h1 id="home-title">
-            Cricket is more than a score.
-            <span>Stay for every over.</span>
-          </h1>
-          <p className="home-hero__description">
-            Follow the live game, read the turning points and join the conversation — all from one match centre.
-          </p>
-          <div className="home-hero__actions">
-            <Link className="button button--accent" to={liveMatch
-              ? `/matches/${encodeURIComponent(liveMatch.id)}`
-              : '/matches'}
-            >
-              {liveMatch ? 'Follow live match' : 'View match schedule'} <span aria-hidden="true">→</span>
-            </Link>
-            <Link className="button button--quiet" to="/matches">View all matches</Link>
-          </div>
-        </div>
-        <div className="home-hero__index" aria-hidden="true">01 <span /> 03</div>
-      </section>
-
       <section className="home-featured" id="live-matches" aria-labelledby="live-matches-title">
         <div className="section-heading">
           <div>
@@ -68,10 +49,14 @@ export default function HomePage() {
           />
         )}
         {liveMatch && (
-          <FeaturedMatch
-            match={liveMatch}
-            connectionStatus={matchData.connectionStatus}
-          />
+          <>
+            <FeaturedMatch
+              match={liveMatch}
+              connectionStatus={matchData.connectionStatus}
+              syncStatus={matchData.syncStatus}
+            />
+            <RecentDeliveries balls={matchData.balls} />
+          </>
         )}
         {!liveMatch && matchData.status !== 'loading' && matchData.status !== 'empty' && matchData.status !== 'error' && (
           <EmptyState
@@ -86,6 +71,29 @@ export default function HomePage() {
             <button type="button" className="text-button" onClick={matchData.retry}>Retry</button>
           </p>
         )}
+      </section>
+
+      <section className="home-hero" aria-labelledby="home-title">
+        <div className="home-hero__copy">
+          <p className="eyebrow"><span className="eyebrow__dot" /> THE MATCH, IN EVERY MOMENT</p>
+          <h1 id="home-title">
+            Cricket is more than a score.
+            <span>Stay for every over.</span>
+          </h1>
+          <p className="home-hero__description">
+            Follow the live game, read the turning points and join the conversation — all from one match centre.
+          </p>
+          <div className="home-hero__actions">
+            <Link className="button button--accent" to={liveMatch
+              ? `/matches/${encodeURIComponent(liveMatch.id)}`
+              : '/matches'}
+            >
+              {liveMatch ? 'Follow live match' : 'View match schedule'} <span aria-hidden="true">→</span>
+            </Link>
+            <Link className="button button--quiet" to="/matches">View all matches</Link>
+          </div>
+        </div>
+        <div className="home-hero__index" aria-hidden="true">01 <span /> 03</div>
       </section>
 
       {!(matchData.status === 'error' && matchData.matches.length === 0) && (

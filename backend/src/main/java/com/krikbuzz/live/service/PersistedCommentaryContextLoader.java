@@ -52,12 +52,16 @@ public class PersistedCommentaryContextLoader implements CommentaryContextLoader
         }
 
         Optional<MatchInnings> inningsResult = inningsRepository
-                .findByMatch_IdAndInningsNumber(event.matchId(), delivery.getInnings());
+                .findByMatch_IdAndCycleNumberAndInningsNumber(
+                        event.matchId(), delivery.getCycleNumber(), delivery.getInnings()
+                );
         if (inningsResult.isEmpty()) {
             return Optional.empty();
         }
 
         MatchInnings innings = inningsResult.get();
+        boolean eventCycleCompleted = delivery.getCycleNumber() < match.getCurrentCycle()
+                || event.type() == MatchEventType.MATCH_COMPLETED;
         return Optional.of(new CommentaryContext(
                 match.getId(),
                 match.getMatchName(),
@@ -80,8 +84,8 @@ public class PersistedCommentaryContextLoader implements CommentaryContextLoader
                 innings.getWickets(),
                 innings.getLegalBalls(),
                 scoringService.formatOvers(innings.getLegalBalls()),
-                match.getStatus().name(),
-                match.getResult()
+                eventCycleCompleted ? "COMPLETED" : match.getStatus().name(),
+                eventCycleCompleted ? innings.getResult() : match.getResult()
         ));
     }
 

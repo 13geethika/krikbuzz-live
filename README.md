@@ -88,7 +88,7 @@ krikbuzz-live/
 
 - JPA `Match` and `BallDelivery` entities, match foreign key, and database uniqueness for `(match_id, sequence_number)`.
 - Flyway migration for `cricket_matches` and `ball_deliveries`; Hibernate validates the migrated schema.
-- Idempotent startup creation of the `demo` match, preserving existing scores and deliveries on restart.
+- Idempotent startup handling for the `demo` match; its current cycle and sequence are retained on restart, and a completed demo begins a new cycle without deleting past innings or deliveries.
 - Three-second scheduled demo delivery simulation, transactionally persisting each delivery and score update.
 - Cricket run/extras, wicket, legal-ball, over and run-rate calculations.
 - `GET /api/matches` and `GET /api/matches/{id}/balls?since=0`.
@@ -100,15 +100,15 @@ krikbuzz-live/
 - Configurable limited-overs match format (demo defaults to 20 overs and two innings), persisted innings summaries, target and final result.
 - Innings end after the configured legal-ball limit or ten wickets; a chase ends when the target is reached. Ties are recorded.
 - Persistent demo striker, non-striker, next batter and bowler rotation; wide/no-ball deliveries remain illegal, byes/leg-byes count as legal, and consecutive overs use different bowlers.
-- Completed matches no longer receive simulated deliveries and remain completed after restart.
+- Finite non-demo matches remain terminal. The configured demo starts a new two-innings cycle after completion or restart while preserving history and an increasing delivery sequence.
 - Ball history is bounded to 1–100 results per request, uses an exclusive `cursor` (with legacy `since` support), and returns `nextCursor` and `hasMore`.
 - The frontend opens history near the latest eight deliveries, consumes additional pages when needed, and shows target/completion details from the API.
 - Added lifecycle, pagination and player-rotation tests; focused H2-backed lifecycle/API tests pass with the VS Code Java test runner.
 
 ### Phase 3 — implemented; live server verification pending
 
-- Spring WebSocket endpoint `/ws/matches/{id}` sends JSON delivery, innings-completion and match-completion events after transaction commit.
-- The React match centre subscribes to the demo match, applies ordered updates once, reconnects with backoff and retrieves missed history over REST.
+- Spring WebSocket endpoint `/ws?matchId={id}&since={seq}` sends delivery messages with `type: "ball"` and ordered lifecycle events after transaction commit.
+- The React match centre subscribes from its last confirmed delivery sequence, applies ordered updates once, reconnects with backoff and retrieves missed history over REST.
 - REST polling remains active while disconnected and during history recovery.
 - Added event serialization/publication and frontend state-update tests. Focused frontend tests pass with Node's built-in test runner.
 
@@ -139,10 +139,10 @@ krikbuzz-live/
 ### Phase 6 — Fan Predictions and Leaderboard implemented
 
 - The demo participant is identified by a browser-local ID and is labelled as a local demo participant; this is not authentication.
-- A participant may submit one prediction per match, innings and over, before the first delivery of that over. Open-window responses identify the upcoming over and its closing condition.
-- Each prediction guesses the over's total runs (including extras) and whether any wicket will fall. An exact run total awards 10 points and a correct wicket outcome awards 5; points are additive, deterministic, and capped at 15 per prediction.
+- A participant may submit one prediction per match cycle, innings and over, before the first delivery of that over. Open-window responses identify the upcoming over and its closing condition.
+- Each prediction chooses one total-runs bucket for the over (including extras): 0–5, 6–10 or 11+. Exact bucket earns 10 points, an adjacent bucket earns 3 and all other buckets earn 0. Wicket picks are retained for display and leaderboard tie-breaking; they do not earn points.
 - Predictions resolve from persisted deliveries after six legal balls or when the innings ends early. Wide/no-ball totals are included, but those deliveries do not count toward the six-ball boundary. A persisted `resolved` guard and row lock prevent repeat scoring.
-- Match-scoped leaderboard rows are ordered by points, correct run predictions, correct wicket predictions, then participant ID. Results are published as `PREDICTION_RESOLVED` events over the existing match WebSocket.
+- Match-scoped leaderboard rows are ordered by points, correct run buckets, correct wicket picks, then participant ID. Results are published as `PREDICTION_RESOLVED` events over the existing match WebSocket.
 - The frontend exposes the prediction window, local participant's submitted/results history and the match leaderboard. It consumes live results and refreshes the REST snapshot during reconnect/fallback polling.
 - Startup repairs invalid legacy demo overs/innings metadata and restores a missing current-innings snapshot without deleting delivery history or replacing persisted score fields. Ask the Match's deterministic fallback answers supported score, run-rate, wickets, overs, recent-delivery and result questions.
 - Focused backend tests cover deadline/duplicate submission, illegal deliveries, early innings resolution, point totals, ranking, event publication, legacy-state repair, Ask fallback and simulated key-moment commentary. Frontend state tests cover participant persistence and live/recovery result merging.
@@ -150,16 +150,41 @@ krikbuzz-live/
 ### Phase 7 — Match Discussion implemented; live server verification pending
 
 - Match-specific discussion messages and replies are persisted in the Flyway V5 `match_discussion_messages` table, scoped to an existing match and linked to the shared local demo participant.
-- Messages are limited to 500 characters. Message and reply APIs validate content and match/parent-message scope; discussion remains open after a match completes.
+- Messages are limited to 500 characters. Message and reply APIs validate content and match/parent-message scope; discussion remains open after a match completes. A basic demo moderation filter returns HTTP 422 for configured abusive threats and an in-memory per-client limiter returns HTTP 429 after five posts per 30 seconds. Both discussion and the brief-compatible chat route use the same moderation service.
 - `GET /api/matches/{id}/discussion?limit=20` returns newest-first bounded pages. `beforeId` pages older messages, while `afterId` recovers newer persisted messages after reconnect. The page includes `hasMore` and `nextCursor`.
 - New messages and replies are emitted as `DISCUSSION_MESSAGE` events through the existing match WebSocket only after their persistence transaction commits. The frontend merges by persisted message ID, recovers missed messages using REST and supports loading older messages.
-- A non-destructive fresh-demo workflow supports `DEMO_MATCH_ID=demo-<unique-suffix>`; on startup, previous live `demo` runs are archived without deleting their scores, innings or deliveries. The legacy `31.1/20` display came from 187 persisted legal balls exceeding a 20-over format. Such legacy records are retained and archived, and the UI labels the recorded overs rather than silently clamping or rewriting them.
-- H2 integration and frontend state tests cover API validation, replies, pagination, completed-match discussion, event payloads and deduplication. Flyway checksums and Hibernate schema validation have since passed against the configured local MySQL database; the GitHub Actions job additionally tests migrations against a new MySQL schema.
+- A non-destructive fresh-demo workflow supports `DEMO_MATCH_ID=demo-<unique-suffix>`; on startup, previous live `demo` runs are archived without deleting their scores, innings or deliveries. The legacy `31.1/20` display came from 187 persisted legal balls exceeding a 20-over format. Historical cycles are retained; only invalid current-cycle metadata is repaired.
+- H2 integration and frontend state tests cover API validation, replies, pagination, completed-match discussion, moderation responses, event payloads and deduplication. MySQL migration execution is not verified for this Round 2 change.
 
 ### Planned for later phases
 
 - User registration/login, JWT authentication and fan/admin roles.
-- Production-grade identity, moderation, rate limiting and broader community controls.
+- Production-grade identity, moderation, distributed rate limiting and broader community controls. Current chat controls are deliberately limited demo protections.
+
+### Round 2 compliance work — implemented with listed verification limits
+
+- The demo match keeps ID `demo`, rolls over to new cycles after a completed result, preserves completed innings and deliveries, and advances the sequence across cycle boundaries. Startup leaves a live cycle intact and starts a fresh cycle when persisted state is terminal.
+- Live deliveries use `/ws?matchId=demo&since=<seq>` and serialize as `{ "type": "ball", "matchId": "...", "seq": 123, "delivery": { ... }, "score": { ... } }`. Persisted replay is sequence-ordered and drains events created while replay runs before switching to live delivery. Replay `score` is null; clients reconcile score snapshots through REST.
+- `GET /api/matches/{id}/balls?since=<seq>` keeps the exclusive sequence cursor and returns `{ "balls": [...] }` plus the existing pagination metadata.
+- `POST /api/matches/{id}/chat` accepts `{ "text": "..." }`; existing discussion posts and replies are also moderated. This is a simple keyword filter and in-memory per-client limiter, not production moderation or a distributed limit.
+- Predictions use the three required run buckets, close when the target over begins, and award 10 exact / 3 adjacent / 0 otherwise. Persisted delivery rows resolve windows and publish results to the live event stream.
+- Commentary and Ask use persisted match context. Generated and deterministic commentary sources are explicitly distinguished. Ask the Match returns an unavailable-statistic answer for currently unsupported venue/player statistics. Gemini has only been exercised via mocked/local provider behavior; no live Gemini response or key was available for verification.
+- H2 coverage now includes multi-cycle rollover/restart behavior, REST contract boundaries, prediction bucket scoring, chat 422/429 responses, WebSocket replay/reconnect and a 50-subscriber fanout test. The latest full-suite run measured **67 ms** from delivery recording until all 50 connected local clients received the event; this is a single local test observation, not a production latency guarantee.
+- Live MySQL execution of V6 and external deployment have not been verified in this work. Do not apply V6 to the existing database without a backup and a disposable-schema migration test.
+
+### Round 2 requirement matrix
+
+The supplied Round 2 brief groups its requirements into seven main areas; this matrix maps M1–M7 to those areas. Status describes evidence from this workspace, not a production deployment.
+
+| Requirement | Status | Evidence | Outstanding work |
+| --- | --- | --- | --- |
+| M1 — Always-live demo | Partial | Two successive complete cycles, rollover and sequence continuity are exercised by `MatchApiIntegrationTest`; startup repair/restart behavior is covered by `LegacyDemoMatchStateRepairServiceTest` and `DemoMatchServiceTest`. | A timed three-second scheduler run, a persisted MySQL restart, and V6 migration behavior have not been verified. |
+| M2 — Realtime contract | Partial | `MatchLiveTransportIntegrationTest` checks ordered replay, reconnect/live delivery, multiple subscribers and one local 50-client fanout measurement. `matchUpdates.test.js` checks duplicate, out-of-order and recovery merging. | No deterministic integration test forces a delivery commit inside the replay loop; multi-client behavior was tested only in-process, not on a deployed socket service. |
+| M3 — Ball history | Complete (H2 contract) | `MatchApiIntegrationTest` checks the `{ "balls": [...] }` envelope, empty history, exclusive `since` boundaries and sequence ordering. | The endpoint and cursor have not been verified against a live MySQL deployment. |
+| M4 — Chat contract | Partial | `MatchDiscussionApiIntegrationTest` checks persisted posting/replies and shared moderation; the chat API checks request shape, HTTP 422 moderation and HTTP 429 limiting. | Moderation is a narrow phrase filter and the limiter is in-memory/per-process; authenticated identities, robust moderation and distributed throttling remain outstanding. |
+| M5 — Predictions and leaderboard | Complete (H2 contract) | `FanPredictionApiIntegrationTest` checks bucket boundaries, exact/adjacent scoring, submission deadlines, duplicates, illegal deliveries, completed-over resolution and leaderboard ranking. | Participants are client-supplied local demo IDs; authenticated ownership and production anti-abuse controls are not implemented. |
+| M6 — AI features | Partial | `CommentaryApiIntegrationTest` checks persisted-event commentary, duplicate suppression, deterministic fallback and completed-cycle result context. Ask tests cover known persisted facts and unavailable statistics. | Gemini has not been called with a live key; provider quality/latency and MySQL persistence are unverified. |
+| M7 — Frontend refinements | Partial | Frontend tests cover the live-first dashboard, score rendering, prediction interaction and synchronization states; lint and production build pass. | No post-change browser/responsive run was performed for this Round 2 update; desktop/mobile behavior with a running backend remains to be manually confirmed. |
 
 ### Phase 8 — Workflow verification
 
@@ -169,7 +194,7 @@ krikbuzz-live/
 - Added a `mysql-it` profile that runs Flyway validation and Hibernate schema validation against MySQL, and asserts the expected migrated tables and discussion foreign keys.
 - Added a Maven Wrapper pinned to Maven 3.9.12 with a checked distribution SHA-256, and set a fixed Maven output timestamp for repeatable JAR packaging.
 - Added a GitHub Actions workflow using a fresh MySQL 8.0.45 service, Java 21, Node 22.12.0 and `npm ci`. It runs backend/frontend checks, compares two backend JAR builds byte-for-byte, and uploads the executable API JAR and static frontend bundle.
-- Local verification passed at that phase: 62 backend unit/integration tests, one MySQL migration integration test against the configured database, 20 frontend tests, frontend lint/build, and a byte-identical repeat JAR build.
+- The workflow is configured to run a fresh-schema MySQL test, but its latest GitHub Actions result was not verified as part of this task. H2 tests disable Flyway.
 
 ### Phase 10 — Hosting and deployment preparation
 
@@ -254,7 +279,7 @@ Set-Location backend
 .\mvnw.cmd spring-boot:run
 ```
 
-The API listens on the hosting platform's `PORT` when present, then `SERVER_PORT`, then port `8080`. The startup runner creates the configured demo match only if it is absent. By default its ID is `demo`; previous active demo runs are archived when a different `DEMO_MATCH_ID` is configured. Flyway applies the schema migrations, then Hibernate validates the schema. The simulator begins after startup and attempts a new delivery every three seconds until the match is complete. REST and WebSocket origins are configured with `CORS_ALLOWED_ORIGINS` and `WEBSOCKET_ALLOWED_ORIGINS`.
+The API listens on the hosting platform's `PORT` when present, then `SERVER_PORT`, then port `8080`. The startup runner creates the configured demo match only if it is absent. By default its ID is `demo`; previous active demo runs are archived when a different `DEMO_MATCH_ID` is configured. Flyway applies the schema migrations, then Hibernate validates the schema. The simulator begins after startup and attempts a delivery every three seconds; after a cycle completes, the demo begins another cycle while preserving history and sequence. REST and WebSocket origins are configured with `CORS_ALLOWED_ORIGINS` and `WEBSOCKET_ALLOWED_ORIGINS`.
 
 To start a fresh demo without deleting existing data, configure a new ID and restart the backend, for example `$env:DEMO_MATCH_ID = 'demo-run-20260601'`. IDs must be `demo` or start with `demo-` and contain only letters, digits, underscores or hyphens. The previous live demo is marked `ARCHIVED`; persisted match, innings and delivery records remain available. Use a different unique suffix for each new run.
 
@@ -288,7 +313,7 @@ The backend artifact is `backend/target/krikbuzz-live-api-0.1.0-SNAPSHOT.jar`; t
 | Spring Boot API | Railway service using `backend/Dockerfile` | Assign a custom HTTPS domain, set the `/api/health` health check, and run exactly one replica. Railway also supports other Docker hosts. |
 | MySQL | A managed MySQL service in the backend's region (Railway MySQL for a one-project setup, or Aiven/AWS RDS) | Use private networking where available, automated backups, TLS, and a dedicated account. |
 
-Keep the API and database in the same region and avoid a public MySQL listener. The simulator and WebSocket sessions are currently single-instance/in-memory, so do not scale the API horizontally. This is a demo deployment, not a production-ready public community: authentication, chat moderation and abuse controls are not implemented.
+Keep the API and database in the same region and avoid a public MySQL listener. The simulator and WebSocket sessions are currently single-instance/in-memory, so do not scale the API horizontally. This is a demo deployment, not a production-ready public community: authentication and production-grade chat moderation/abuse controls are not implemented.
 
 ### Backend service
 
@@ -328,7 +353,7 @@ Replace the example host with the deployed API domain. The WebSocket client upgr
 2. Deploy the backend container with the variables above. Inspect startup logs for successful Flyway migration/validation and Hibernate schema validation. Keep one replica.
 3. Confirm `https://<api-domain>/api/health` returns HTTP 200 and `{"status":"ok"}`; confirm `/api/matches` returns the persisted demo match.
 4. Configure the frontend's build-time API/WebSocket origins and deploy the Pages site.
-5. In browser developer tools, confirm REST requests use HTTPS, the socket connects to `wss://<api-domain>/ws/matches/demo`, and new delivery events arrive. Verify reconnect recovery after a controlled backend restart.
+5. In browser developer tools, confirm REST requests use HTTPS, the socket connects to `wss://<api-domain>/ws?matchId=demo&since=<seq>`, and new delivery events arrive. Verify reconnect recovery after a controlled backend restart.
 6. Confirm database rows survive a backend restart before inviting users.
 
 No hosting account, domain, or production credentials are available in this workspace, so these deployment smoke checks have not been performed.
@@ -403,6 +428,7 @@ Examples are provided in `backend/.env.example` and `frontend/.env.example`. The
 | `GET` | `/api/matches` | Match summaries with score, format, target, result and persisted innings summaries |
 | `GET` | `/api/matches/{id}/balls?cursor={seq}&limit={n}` | Bounded page of deliveries after the exclusive cursor, plus `nextCursor` and `hasMore` |
 | `GET` | `/api/matches/{id}/balls?since={seq}` | Legacy exclusive sequence filter; page size defaults to 20 |
+| `WS` | `/ws?matchId={id}&since={seq}` | Replays ordered delivery messages after `seq`, then streams new `ball` and lifecycle events |
 | `GET` | `/api/matches/{id}/commentary?limit={n}` | Up to 100 newest commentary entries with match/delivery context and source |
 | `POST` | `/api/matches/{id}/ask` | Grounded answer using the match snapshot, innings and recent persisted deliveries |
 | `GET` | `/api/matches/{id}/predictions/open?participantId={id}` | Current upcoming prediction window and this participant's submission, if any |
@@ -413,7 +439,7 @@ Examples are provided in `backend/.env.example` and `frontend/.env.example`. The
 | `GET` | `/api/matches/{id}/discussion?afterId={id}` | Bounded newer-message recovery page after a persisted message ID |
 | `POST` | `/api/matches/{id}/discussion` | Post a message with `participantId` and `content` |
 | `POST` | `/api/matches/{id}/discussion/{messageId}/replies` | Reply to a message belonging to the same match |
-| `WS` | `/ws/matches/{id}` | JSON delivery, lifecycle, commentary, prediction and discussion events after database commit |
+| `POST` | `/api/matches/{id}/chat` | Brief-compatible chat request with `{ "text": "..." }`; 422 for moderated abuse, 429 when rate limited |
 
 Example requests:
 
@@ -421,6 +447,7 @@ Example requests:
 curl.exe -i http://localhost:8080/api/health
 curl.exe -i http://localhost:8080/api/matches
 curl.exe -i "http://localhost:8080/api/matches/demo/balls?cursor=0&limit=20"
+curl.exe -i "http://localhost:8080/api/matches/demo/balls?since=123"
 curl.exe -i "http://localhost:8080/api/matches/demo/commentary?limit=20"
 curl.exe -i -X POST http://localhost:8080/api/matches/demo/ask `
   -H "Content-Type: application/json" `
@@ -428,13 +455,16 @@ curl.exe -i -X POST http://localhost:8080/api/matches/demo/ask `
 curl.exe -i "http://localhost:8080/api/matches/demo/predictions/open?participantId=local-demo-user-01"
 curl.exe -i -X POST http://localhost:8080/api/matches/demo/predictions `
   -H "Content-Type: application/json" `
-  -d '{"participantId":"local-demo-user-01","innings":1,"overNumber":0,"predictedRuns":7,"wicketInOver":false}'
+  -d '{"participantId":"local-demo-user-01","innings":1,"overNumber":0,"predictedRunBucket":1,"wicketInOver":false}'
 curl.exe -i "http://localhost:8080/api/matches/demo/predictions/results?participantId=local-demo-user-01"
 curl.exe -i "http://localhost:8080/api/matches/demo/leaderboard?limit=20"
 curl.exe -i "http://localhost:8080/api/matches/demo/discussion?limit=20"
 curl.exe -i -X POST http://localhost:8080/api/matches/demo/discussion `
   -H "Content-Type: application/json" `
   -d '{"participantId":"local-demo-user-01","content":"Great over!"}'
+curl.exe -i -X POST http://localhost:8080/api/matches/demo/chat `
+  -H "Content-Type: application/json" `
+  -d '{"text":"Great over!"}'
 ```
 
 An unknown match returns `404`; invalid match IDs, negative cursors, or limits outside 1–100 return `400`. A known match with no deliveries returns an empty `balls` array and `hasMore: false`.
@@ -445,11 +475,13 @@ The Ask request body is `{"question":"What is the required run rate?"}`; its res
 
 The scheduled simulator produces dot balls, bat runs, wides, no-balls, byes, leg-byes and wickets using rosters consistent with the batting/bowling sides. Simulation and scoring are independent from commentary generation. Database writes for a delivery and its updated match score share one transaction; commentary generation is dispatched after commit so provider latency cannot hold the scoring transaction open.
 
-Overs are represented as legal balls divided into six-ball overs (for example, 14 legal balls is `2.2`). Wides and no-balls do not count as legal balls; byes and leg-byes do. Run rate is `runs * 6 / legalBalls`, rounded to two decimal places, and is `0.00` before a legal ball is bowled. An innings ends at ten wickets or its configured overs limit. The second innings ends when the chasing team reaches its target or its innings limit; a tied result is persisted. The simulator makes no further writes after completion.
+Overs are represented as legal balls divided into six-ball overs (for example, 14 legal balls is `2.2`). Wides and no-balls do not count as legal balls; byes and leg-byes do. Run rate is `runs * 6 / legalBalls`, rounded to two decimal places, and is `0.00` before a legal ball is bowled. An innings ends at ten wickets or its configured overs limit. The second innings ends when the chasing team reaches its target or its innings limit; a tied result is persisted. A finite non-demo match receives no further deliveries after completion. For the demo, the completed cycle is persisted before a new cycle is initialized; the old innings and deliveries remain historical.
 
-Prediction deadlines are checked while holding the same match-row lock used by delivery recording. A submission is accepted only for the next over and before any delivery for that over has been persisted. The server aggregates each over's stored `totalRuns` (including extras) and wickets; the window resolves at six legal deliveries or at the end of an innings. An exact runs prediction awards 10 points and a correct yes/no wicket prediction awards 5. The leaderboard uses points, correct run predictions, correct wicket predictions, and participant ID as stable tie-breaks. The demo participant ID is browser-local and client-supplied; users can clear or spoof it, so it must not be used for real accounts or prizes.
+Prediction deadlines are checked while holding the same match-row lock used by delivery recording. A submission is accepted only for the next over and before any delivery for that over has been persisted. The server aggregates each over's stored `totalRuns` (including extras) and wickets; the window resolves at six legal deliveries or at the end of an innings. Exact run-bucket predictions earn 10 points, adjacent buckets earn 3 and other buckets earn 0. Correct wicket picks do not award points; they are a leaderboard tie-breaker after points and correct run buckets. The demo participant ID is browser-local and client-supplied; users can clear or spoof it, so it must not be used for real accounts or prizes.
 
-Discussion content is trimmed and capped at 500 characters. Each message may reference a parent in the same match; the database stores parent links and participant attribution. `beforeId` and `afterId` are exclusive message-ID cursors, and page limits are 1–100. The browser shares the same persistent local demo participant ID as Fan Predictions. This is intentionally a local prototype: IDs can be spoofed, there is no moderation or rate limiting, and completed matches continue to accept posts.
+Predictions use buckets 0 (0–5 runs), 1 (6–10 runs) and 2 (11+ runs). A prediction is accepted only before the target over begins and one submission is allowed per participant, match cycle, innings and over. The backend resolves a bucket from persisted delivery totals when the over has six legal balls or the innings ends: exact earns 10 points, an adjacent bucket earns 3 and otherwise earns 0. Wicket picks are retained for leaderboard tie-breaking but do not earn points. Wides/no-balls contribute their runs without consuming a legal delivery.
+
+Discussion content is trimmed and capped at 500 characters. Each message may reference a parent in the same match; the database stores parent links and participant attribution. `beforeId` and `afterId` are exclusive message-ID cursors, and page limits are 1–100. The browser shares the same persistent local demo participant ID as Fan Predictions. The demo moderation filter rejects configured abusive threat phrases with HTTP 422; a per-process, per-remote-address limiter allows five messages per 30 seconds and responds with HTTP 429. These controls can be bypassed by spoofed local IDs, may identify all users behind a proxy as one client, reset on restart and do not coordinate across instances. They are not production moderation.
 
 ## Testing instructions
 
@@ -479,11 +511,11 @@ Set-Location backend
 .\mvnw.cmd --batch-mode -Pmysql-it clean verify
 ```
 
-The profile runs the normal H2 tests and an additional MySQL test that starts Flyway, validates migration checksums, validates JPA mappings, and checks migrated tables/foreign keys. Use an isolated schema so Flyway cannot apply pending migrations to a database containing application data. In CI, a clean MySQL 8.0.45 service is provisioned for this test. The configured local database already contained V1–V5; local Flyway validation and Hibernate schema validation both passed without deleting or rewriting match data.
+The profile runs the normal H2 tests and an additional MySQL test that starts Flyway, validates migration checksums, validates JPA mappings, and checks migrated tables/foreign keys. Use an isolated schema so Flyway cannot apply pending migrations to a database containing application data. The GitHub Actions workflow is configured with a clean MySQL service; no execution of V6 against a live or disposable MySQL schema was performed in this work. H2 tests have Flyway disabled and therefore do not validate MySQL migration syntax or data preservation.
 
 The backend suite covers scoring/overs/run-rate rules, demo initialization idempotence, delivery sequencing, lifecycle transitions, successful chases, ties, player rotation, bounded cursor pagination, API validation, event payloads, commentary fallback/duplicate handling and ordering, Ask the Match context/provider fallback/API validation, prediction deadlines/submission uniqueness/resolution/points/ranking, legacy demo repair, discussion posting/replies/pagination and frontend state merging. H2 tests disable the scheduled simulator and commentary listener; provider behavior is tested with a local fake and does not call Gemini.
 
-For manual runtime verification, start MySQL and Spring Boot, then run the example `curl.exe` requests above. Observe the frontend connection indicator change to live updates; stop the backend WebSocket endpoint to verify automatic reconnection and REST fallback.
+For manual runtime verification, start MySQL and Spring Boot, then run the example `curl.exe` requests above. Observe the frontend connection indicator change to live updates; stop the backend WebSocket endpoint to verify automatic reconnection and REST fallback. A local embedded-server test exercised 50 simultaneous WebSocket subscribers; it did not test a deployed host or database.
 
 ## AI tools usage log
 
@@ -493,15 +525,16 @@ For manual runtime verification, start MySQL and Spring Boot, then run the examp
 
 ## Known limitations
 
-- Local verification passed with Java 21.0.13.1+2 and Maven 3.9.12: 62 backend unit/integration tests, one MySQL migration integration test, 20 frontend unit tests and 10 rendered UI tests, lint, production build and byte-identical repeat JAR packaging. The HTTP/WebSocket test uses an embedded server on a random local port.
-- MySQL migration checksums and the mapped schema were validated against the existing local database. A fresh-schema migration run is configured in GitHub Actions but remains pending until that workflow executes. Live Gemini provider calls and production deployment have not been verified.
+- Round 2 local verification used Java 21.0.10: all 72 backend tests passed; all 22 Node unit tests and 12 rendered frontend tests passed; Oxlint and the Vite production build passed. The embedded WebSocket test measured 67 ms from delivery recording until 50 connected local clients received the event in the latest full-suite run. This is a local observation, not a production latency guarantee.
+- Flyway V6 was not applied to MySQL in this work. H2 tests disable Flyway, and the fresh-schema MySQL workflow has not been verified here. Back up existing data and use a disposable schema before validating V6.
+- Live Gemini provider calls and production deployment have not been verified. Tests use mocked providers and deterministic fallbacks.
 - Phase 10 deployment configuration is prepared but has not been deployed: no hosting account or domain is connected, and the local Docker engine is unavailable for building/running the image. Verify the container and health/WebSocket behavior in the selected host before release.
 - The production Dockerfile uses major-version Eclipse Temurin image tags rather than immutable image digests; pin and regularly update approved digests if container-image reproducibility is required.
 - The H2 profile uses Hibernate schema creation and disables Flyway; it does not replace the dedicated MySQL migration verification.
 - The simulator currently assumes one backend instance. Sequence uniqueness is enforced by MySQL, but coordinated multi-instance scheduling/sequence allocation requires a future distributed lock or database-backed allocator.
 - The demo uses a fixed local roster and simplified outcomes; it is not a complete cricket rules engine or production match data feed.
 - The current match API does not provide venue metadata, upcoming fixtures or individual player scorecards; the redesigned pages show explicit empty/unavailable states instead of placeholder records.
-- WebSockets are unauthenticated and configured for local development origins. Add authentication/authorization and production origin/TLS controls before exposing the endpoint publicly.
+- WebSockets are unauthenticated. Production must configure exact CORS/WebSocket origins and TLS, plus authentication/authorization before exposing write actions publicly.
 - Ask the Match conversation is held only in frontend memory and is lost when the page is reloaded. Gemini answers remain probabilistic; the deterministic fallback and verified score data are authoritative.
-- The local participant ID is not a secure identity; prediction ownership and leaderboard entries are suitable only for the local demo. Authentication, rate limits, abuse prevention and prize eligibility controls are not implemented.
-- Production authentication, moderation, abuse controls and user-managed identities remain planned.
+- The local participant ID is not a secure identity; prediction ownership and leaderboard entries are suitable only for the local demo. Authentication and prize eligibility controls are not implemented.
+- Chat moderation is a small keyword filter plus a single-process in-memory limiter; it is not robust safety moderation, distributed throttling or abuse prevention.

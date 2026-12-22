@@ -39,6 +39,7 @@ public class DemoPlayerRotationService {
 
         return new MatchInnings(
                 match,
+                match.getCurrentCycle(),
                 match.getCurrentInnings(),
                 battingTeam(match),
                 bowlingTeam(match),

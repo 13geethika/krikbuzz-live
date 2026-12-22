@@ -10,6 +10,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.regex.Pattern;
+import java.util.Comparator;
 
 @Service
 public class DemoMatchService {
@@ -49,6 +50,12 @@ public class DemoMatchService {
         }
         archivePreviousDemoMatches();
         if (matchRepository.existsById(demoMatchId)) {
+            Match existing = matchRepository.findById(demoMatchId)
+                    .orElseThrow(() -> new IllegalStateException("Demo match disappeared during startup."));
+            if (existing.getStatus() != MatchStatus.LIVE) {
+                startNextCycle(existing);
+                return true;
+            }
             return false;
         }
         if (oversLimit < 1 || oversLimit > 50 || inningsLimit < 1 || inningsLimit > 2) {
@@ -70,6 +77,27 @@ public class DemoMatchService {
         return true;
     }
 
+    @Transactional
+    public MatchInnings startNextCycle(Match match) {
+        int latestCycle = inningsRepository.findByMatch_IdOrderByCycleNumberAscInningsNumberAsc(match.getId())
+                .stream()
+                .map(MatchInnings::getCycleNumber)
+                .max(Comparator.naturalOrder())
+                .orElse(match.getCurrentCycle());
+        match.setCurrentCycle(Math.max(match.getCurrentCycle(), latestCycle) + 1);
+        match.setCurrentInnings(1);
+        match.setTotalRuns(0);
+        match.setWickets(0);
+        match.setLegalBalls(0);
+        match.setTargetRuns(null);
+        match.setResult(null);
+        match.setStatus(MatchStatus.LIVE);
+        MatchInnings innings = playerRotationService.initializeInnings(match);
+        inningsRepository.save(innings);
+        matchRepository.save(match);
+        return innings;
+    }
+
     public String getDemoMatchId() {
         return demoMatchId;
     }
@@ -88,7 +116,7 @@ public class DemoMatchService {
                 match.setResult(ARCHIVE_RESULT);
             }
             for (MatchInnings innings : inningsRepository
-                    .findByMatch_IdOrderByInningsNumberAsc(match.getId())) {
+                    .findByMatch_IdOrderByCycleNumberAscInningsNumberAsc(match.getId())) {
                 if (!innings.isCompleted()) {
                     innings.setCompleted(true);
                     if (innings.getResult() == null) {

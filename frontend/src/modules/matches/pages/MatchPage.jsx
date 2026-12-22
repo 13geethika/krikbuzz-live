@@ -86,7 +86,11 @@ export default function MatchPage() {
       <div className="match-page__back">
         <Link className="text-link" to="/matches">← All matches</Link>
       </div>
-      <Scoreboard match={data.match} connectionStatus={data.connectionStatus} />
+      <Scoreboard
+        match={data.match}
+        connectionStatus={data.connectionStatus}
+        syncStatus={data.syncStatus}
+      />
       {data.status === 'error' && (
         <p className="inline-notice" role="status">
           The latest update could not be recovered. Showing the most recent saved score.{' '}

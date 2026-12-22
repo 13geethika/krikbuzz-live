@@ -229,6 +229,38 @@ test('keeps a completed match authoritative when reconnect follows a disconnecti
   assert.equal(reconciled.cursor, 7)
 })
 
+test('preserves historical innings when a later cycle reuses innings numbers', () => {
+  const firstCycleInnings = {
+    cycleNumber: 1,
+    innings: 1,
+    runs: 142,
+    wickets: 10,
+    completed: true,
+  }
+  const secondCycleInnings = {
+    cycleNumber: 2,
+    innings: 1,
+    runs: 88,
+    wickets: 4,
+    completed: true,
+  }
+  const match = createMatch({
+    currentCycle: 2,
+    currentInnings: 1,
+    innings: [firstCycleInnings],
+  })
+
+  const update = applyMatchUpdate(match, [], {
+    type: 'INNINGS_COMPLETED',
+    score: { currentCycle: 2, currentInnings: 2, lastDeliverySeq: 13 },
+    completedInnings: secondCycleInnings,
+  })
+
+  assert.deepEqual(update.match.innings, [firstCycleInnings, secondCycleInnings])
+  assert.equal(update.match.currentCycle, 2)
+  assert.equal(update.match.currentInnings, 2)
+})
+
 test('merges REST and live commentary newest-first without duplicate events', () => {
   const first = {
     id: 1,

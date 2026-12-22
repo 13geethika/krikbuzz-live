@@ -35,6 +35,10 @@ public class AskMatchService {
 
     public AskMatchResponse ask(String matchId, String question) {
         AskMatchContext context = contextLoader.load(matchId);
+        String unavailable = fallback.unavailableStatisticAnswer(question);
+        if (unavailable != null) {
+            return new AskMatchResponse(unavailable, AskMatchSource.FALLBACK);
+        }
         try {
             Optional<String> generated = geminiClient.generate(
                     createPrompt(question, context),

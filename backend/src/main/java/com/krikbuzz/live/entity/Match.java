@@ -45,6 +45,10 @@ public class Match {
     @Column(name = "current_innings", nullable = false)
     private int currentInnings;
 
+    @Min(1)
+    @Column(name = "current_cycle", nullable = false)
+    private int currentCycle = 1;
+
     @Min(0)
     @Column(name = "total_runs", nullable = false)
     private int totalRuns;
@@ -164,6 +168,14 @@ public class Match {
 
     public void setCurrentInnings(int currentInnings) {
         this.currentInnings = currentInnings;
+    }
+
+    public int getCurrentCycle() {
+        return currentCycle;
+    }
+
+    public void setCurrentCycle(int currentCycle) {
+        this.currentCycle = currentCycle;
     }
 
     public int getTotalRuns() {

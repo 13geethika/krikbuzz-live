@@ -4,20 +4,24 @@ import MatchStatus from '../../../components/ui/MatchStatus.jsx'
 import TeamBadge from '../../../components/ui/TeamBadge.jsx'
 import { formatRunRate } from '../../../utils/score.js'
 
-export default function FeaturedMatch({ match, connectionStatus }) {
+export default function FeaturedMatch({ match, connectionStatus, syncStatus = 'live' }) {
   return (
     <article className="featured-match" aria-labelledby="featured-match-title">
       <div className="featured-match__header">
         <div className="featured-match__labels">
-          <Badge tone="live">
-            Featured live match
+          <Badge tone={match.status === 'LIVE' ? 'live' : 'neutral'}>
+            {match.id === 'demo' ? 'Demo match' : 'Featured match'}
           </Badge>
           <MatchStatus status={match.status} />
         </div>
-        <span className={`connection-indicator connection-indicator--${connectionStatus}`}>
+        <span className={`connection-indicator connection-indicator--${syncStatus === 'catching-up'
+          ? 'catching-up'
+          : connectionStatus}`}>
           <span aria-hidden="true" />
-          {connectionStatus === 'connected'
-            ? 'Live data'
+          {syncStatus === 'catching-up'
+            ? 'Catching up'
+            : connectionStatus === 'connected'
+              ? 'Live data'
             : connectionStatus === 'reconnecting'
               ? 'Reconnecting'
               : 'Connecting'}
@@ -32,7 +36,9 @@ export default function FeaturedMatch({ match, connectionStatus }) {
           <span>{match.team1 || 'Team 1'}</span>
         </div>
         <div className="featured-match__score">
-          <span className="featured-match__innings">INNINGS {match.currentInnings}</span>
+          <span className="featured-match__innings">
+            CYCLE {match.currentCycle ?? 1} · INNINGS {match.currentInnings}
+          </span>
           <strong>{match.totalRuns ?? '—'}<span>/{match.wickets ?? '—'}</span></strong>
           <span>{match.overs ?? '—'} overs</span>
         </div>

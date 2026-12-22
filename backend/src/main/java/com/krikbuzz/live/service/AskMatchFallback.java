@@ -11,6 +11,10 @@ public class AskMatchFallback {
 
     public String answer(AskMatchContext context, String question) {
         String normalized = question.toLowerCase(Locale.ROOT);
+        String unavailable = unavailableStatisticAnswer(normalized);
+        if (unavailable != null) {
+            return unavailable;
+        }
         if (containsAny(normalized, "required run rate", "required rate", "run rate", "runs required")) {
             return requiredRunRateAnswer(context);
         }
@@ -43,6 +47,22 @@ public class AskMatchFallback {
         }
         return "I can answer from persisted match data about the score, run rates, wickets, overs, "
                 + "recent deliveries, or the match result.";
+    }
+
+    public String unavailableStatisticAnswer(String question) {
+        String statistic = null;
+        if (containsAny(question, "venue", "stadium", "ground")) {
+            statistic = "the venue";
+        } else if (containsAny(question, "partnership", "strike rate", "economy rate",
+                "top scorer", "leading scorer", "player statistics", "player stats",
+                "batting figures", "bowling figures", "how many fours", "how many sixes",
+                "boundary count", "powerplay score", "who scored", "most runs",
+                "runs by", "player's runs", "player runs")) {
+            statistic = "player and innings statistics";
+        }
+        return statistic == null
+                ? null
+                : "This match feed does not store " + statistic + ", so that statistic is unavailable.";
     }
 
     private String requiredRunRateAnswer(AskMatchContext context) {

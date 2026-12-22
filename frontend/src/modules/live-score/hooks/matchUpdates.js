@@ -36,6 +36,7 @@ export function mergePredictionResults(current = [], incoming = [], maximum = 50
   return [...unique.values()]
     .sort((left, right) => right.innings - left.innings
       || right.overNumber - left.overNumber
+      || (right.cycleNumber ?? 1) - (left.cycleNumber ?? 1)
       || right.id - left.id)
     .slice(0, maximum)
 }
@@ -52,18 +53,22 @@ export function mergeDiscussionMessages(current = [], incoming = [], maximum = 1
 }
 
 function mergeInnings(currentInnings = [], incomingInnings = []) {
-  const inningsByNumber = new Map(currentInnings.map((innings) => [innings.innings, innings]))
+  const inningsKey = (innings) => `${innings.cycleNumber ?? 1}:${innings.innings}`
+  const inningsByNumber = new Map(currentInnings.map((innings) => [inningsKey(innings), innings]))
   incomingInnings.forEach((incoming) => {
-    const current = inningsByNumber.get(incoming.innings)
+    const key = inningsKey(incoming)
+    const current = inningsByNumber.get(key)
     if (!current || (!current.completed && (
       incoming.completed
       || incoming.legalBalls > current.legalBalls
       || (incoming.legalBalls === current.legalBalls && incoming.runs > current.runs)
     ))) {
-      inningsByNumber.set(incoming.innings, incoming)
+      inningsByNumber.set(key, incoming)
     }
   })
-  return [...inningsByNumber.values()].sort((left, right) => left.innings - right.innings)
+  return [...inningsByNumber.values()].sort((left, right) =>
+    (left.cycleNumber ?? 1) - (right.cycleNumber ?? 1) || left.innings - right.innings,
+  )
 }
 
 export function mergeMatchSnapshot(current, incoming) {
@@ -72,9 +77,14 @@ export function mergeMatchSnapshot(current, incoming) {
 
   const currentSequence = current.lastDeliverySeq ?? 0
   const incomingSequence = incoming.lastDeliverySeq ?? 0
+  const currentCycle = current.currentCycle ?? 1
+  const incomingCycle = incoming.currentCycle ?? 1
   const incomingIsNewer = incomingSequence > currentSequence
-    || (incomingSequence === currentSequence && incoming.currentInnings > current.currentInnings)
+    || (incomingSequence === currentSequence && incomingCycle > currentCycle)
+    || (incomingSequence === currentSequence && incomingCycle === currentCycle
+      && incoming.currentInnings > current.currentInnings)
     || (incomingSequence === currentSequence
+      && incomingCycle === currentCycle
       && incoming.currentInnings === current.currentInnings
       && incoming.status === 'COMPLETED'
       && current.status !== 'COMPLETED')
@@ -83,12 +93,15 @@ export function mergeMatchSnapshot(current, incoming) {
     : { ...incoming, ...current }
 
   merged.innings = mergeInnings(current.innings, incoming.innings)
-  if (current.status === 'COMPLETED') {
+  if (current.status === 'COMPLETED' && incomingCycle <= currentCycle) {
     merged.status = 'COMPLETED'
     merged.result = current.result ?? merged.result
   }
   merged.lastDeliverySeq = Math.max(currentSequence, incomingSequence)
-  merged.currentInnings = Math.max(current.currentInnings ?? 0, incoming.currentInnings ?? 0)
+  merged.currentCycle = Math.max(currentCycle, incomingCycle)
+  merged.currentInnings = incomingCycle > currentCycle
+    ? incoming.currentInnings
+    : Math.max(current.currentInnings ?? 0, incoming.currentInnings ?? 0)
   return merged
 }
 
@@ -97,15 +110,18 @@ export function applyMatchUpdate(match, balls, event) {
     ? mergeMatchSnapshot(match, { ...match, ...event.score })
     : match
   if (event.completedInnings && updatedMatch) {
-    const innings = new Map((updatedMatch.innings ?? []).map((item) => [item.innings, item]))
-    innings.set(event.completedInnings.innings, event.completedInnings)
+    const key = (innings) => `${innings.cycleNumber ?? updatedMatch.currentCycle ?? 1}:${innings.innings}`
+    const innings = new Map((updatedMatch.innings ?? []).map((item) => [key(item), item]))
+    innings.set(key(event.completedInnings), event.completedInnings)
     updatedMatch = {
       ...updatedMatch,
-      innings: [...innings.values()].sort((left, right) => left.innings - right.innings),
+      innings: [...innings.values()].sort((left, right) =>
+        (left.cycleNumber ?? 1) - (right.cycleNumber ?? 1) || left.innings - right.innings,
+      ),
     }
   }
 
-  const updatedBalls = event.type === 'DELIVERY' && event.delivery
+  const updatedBalls = (event.type === 'DELIVERY' || event.type === 'ball') && event.delivery
     ? appendRecentBall(balls, event.delivery)
     : balls
 
@@ -115,6 +131,7 @@ export function applyMatchUpdate(match, balls, event) {
 const LIFECYCLE_ORDER = {
   INNINGS_COMPLETED: 1,
   MATCH_COMPLETED: 2,
+  CYCLE_STARTED: 3,
 }
 
 export class MatchUpdateBuffer {
@@ -142,6 +159,7 @@ export class MatchUpdateBuffer {
   enqueue(event) {
     if (!event || !Number.isInteger(event.seq) || event.seq < 1) return false
     if (this.match?.id && event.matchId !== this.match.id) return false
+    if (event.type === 'ball') event = { ...event, type: 'DELIVERY' }
 
     if (event.type === 'DELIVERY') {
       if (event.seq <= this.cursor || this.pendingDeliveries.has(event.seq)) return false
@@ -149,7 +167,7 @@ export class MatchUpdateBuffer {
       return true
     }
 
-    if (event.type !== 'INNINGS_COMPLETED' && event.type !== 'MATCH_COMPLETED') return false
+    if (!['INNINGS_COMPLETED', 'MATCH_COMPLETED', 'CYCLE_STARTED'].includes(event.type)) return false
     const key = `${event.seq}:${event.type}`
     if (event.seq < 1 || this.pendingLifecycle.has(key) || this.processedLifecycle.has(key)) return false
     this.pendingLifecycle.set(key, event)

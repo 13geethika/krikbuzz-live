@@ -25,7 +25,7 @@ public class WebSocketConfig implements WebSocketConfigurer {
 
     @Override
     public void registerWebSocketHandlers(WebSocketHandlerRegistry registry) {
-        registry.addHandler(matchWebSocketHandler, "/ws/matches/*")
+        registry.addHandler(matchWebSocketHandler, "/ws")
                 .setAllowedOriginPatterns(allowedOrigins);
     }
 }

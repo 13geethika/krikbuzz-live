@@ -20,7 +20,7 @@ import java.time.Instant;
         name = "match_predictions",
         uniqueConstraints = @UniqueConstraint(
                 name = "uk_match_prediction_window",
-                columnNames = {"match_id", "innings_number", "over_number", "participant_id"}
+                columnNames = {"match_id", "cycle_number", "innings_number", "over_number", "participant_id"}
         )
 )
 public class MatchPrediction {
@@ -48,11 +48,14 @@ public class MatchPrediction {
     @Column(name = "innings_number", nullable = false)
     private int inningsNumber;
 
+    @Column(name = "cycle_number", nullable = false)
+    private int cycleNumber;
+
     @Column(name = "over_number", nullable = false)
     private int overNumber;
 
-    @Column(name = "predicted_runs", nullable = false)
-    private int predictedRuns;
+    @Column(name = "predicted_run_bucket", nullable = false)
+    private int predictedRunBucket;
 
     @Column(name = "predicted_wicket", nullable = false)
     private boolean predictedWicket;
@@ -83,14 +86,27 @@ public class MatchPrediction {
             FanParticipant participant,
             int inningsNumber,
             int overNumber,
-            int predictedRuns,
+            int predictedRunBucket,
+            boolean predictedWicket
+    ) {
+        this(match, participant, 1, inningsNumber, overNumber, predictedRunBucket, predictedWicket);
+    }
+
+    public MatchPrediction(
+            Match match,
+            FanParticipant participant,
+            int cycleNumber,
+            int inningsNumber,
+            int overNumber,
+            int predictedRunBucket,
             boolean predictedWicket
     ) {
         this.match = match;
         this.participant = participant;
+        this.cycleNumber = cycleNumber;
         this.inningsNumber = inningsNumber;
         this.overNumber = overNumber;
-        this.predictedRuns = predictedRuns;
+        this.predictedRunBucket = predictedRunBucket;
         this.predictedWicket = predictedWicket;
     }
 
@@ -125,12 +141,16 @@ public class MatchPrediction {
         return inningsNumber;
     }
 
+    public int getCycleNumber() {
+        return cycleNumber;
+    }
+
     public int getOverNumber() {
         return overNumber;
     }
 
-    public int getPredictedRuns() {
-        return predictedRuns;
+    public int getPredictedRunBucket() {
+        return predictedRunBucket;
     }
 
     public boolean isPredictedWicket() {

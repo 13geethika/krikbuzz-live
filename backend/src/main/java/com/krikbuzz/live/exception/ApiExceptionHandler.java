@@ -32,6 +32,22 @@ public class ApiExceptionHandler {
         return error(HttpStatus.CONFLICT, exception.getMessage(), request);
     }
 
+    @ExceptionHandler(ModeratedChatException.class)
+    public ResponseEntity<ApiErrorResponse> handleModeratedChat(
+            ModeratedChatException exception,
+            HttpServletRequest request
+    ) {
+        return error(HttpStatus.UNPROCESSABLE_ENTITY, exception.getMessage(), request);
+    }
+
+    @ExceptionHandler(ChatRateLimitException.class)
+    public ResponseEntity<ApiErrorResponse> handleChatRateLimit(
+            ChatRateLimitException exception,
+            HttpServletRequest request
+    ) {
+        return error(HttpStatus.TOO_MANY_REQUESTS, exception.getMessage(), request);
+    }
+
     @ExceptionHandler(DiscussionMessageNotFoundException.class)
     public ResponseEntity<ApiErrorResponse> handleDiscussionMessageNotFound(
             DiscussionMessageNotFoundException exception,

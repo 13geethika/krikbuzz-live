@@ -24,7 +24,10 @@ export default function RecentDeliveries({ balls }) {
               key={ball.seq}
               title={describeDelivery(ball)}
             >
-              <span className="delivery-timeline__over">{ball.overNumber}.{ball.ballNumber}</span>
+              <span className="delivery-timeline__over">
+                {ball.overNumber}.{ball.ballNumber}
+                {(ball.cycleNumber ?? 1) > 1 && <small> · C{ball.cycleNumber}</small>}
+              </span>
               <span className="delivery-timeline__mark">{deliveryMark(ball)}</span>
               <span className="visually-hidden">{describeDelivery(ball)}</span>
             </li>

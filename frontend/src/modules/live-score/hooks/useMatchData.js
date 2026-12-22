@@ -49,6 +49,7 @@ export default function useMatchData(requestedMatchId = null) {
     balls: [],
     commentary: [],
     commentaryStatus: 'loading',
+    syncStatus: 'loading',
     predictionEvents: [],
     discussionEvents: [],
     error: null,
@@ -66,7 +67,11 @@ export default function useMatchData(requestedMatchId = null) {
 
   const setConnectionStatus = useCallback((connectionStatus) => {
     connectionStatusRef.current = connectionStatus
-    setState((current) => ({ ...current, connectionStatus }))
+    setState((current) => ({
+      ...current,
+      connectionStatus,
+      syncStatus: connectionStatus === 'connected' ? current.syncStatus : 'reconnecting',
+    }))
   }, [])
 
   const publishSyncState = useCallback((matches, error = null) => {
@@ -76,6 +81,7 @@ export default function useMatchData(requestedMatchId = null) {
       return {
         ...current,
         status: snapshot.match ? 'ready' : current.status,
+        syncStatus: recoveryPendingRef.current ? 'catching-up' : 'live',
         connectionStatus: connectionStatusRef.current,
         matches: currentMatches.map((item) =>
           item.id === snapshot.match?.id ? snapshot.match : item,
@@ -320,7 +326,7 @@ export default function useMatchData(requestedMatchId = null) {
       if (stopped || socket || !matchIdRef.current) return
       setConnectionStatus(retryDelay === 1000 ? 'connecting' : 'reconnecting')
       try {
-        socket = connectToMatchUpdates(matchIdRef.current)
+        socket = connectToMatchUpdates(matchIdRef.current, syncRef.current.cursor)
       } catch {
         scheduleReconnect()
         return
@@ -329,6 +335,7 @@ export default function useMatchData(requestedMatchId = null) {
       socket.onopen = async () => {
         retryDelay = 1000
         recoveryPendingRef.current = true
+        setState((current) => ({ ...current, syncStatus: 'catching-up' }))
         setConnectionStatus('connected')
         await refresh(controller.signal)
         await loadCommentary(controller.signal)

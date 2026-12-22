@@ -13,7 +13,8 @@ const prediction = {
   participantId: 'local-demo-user-11',
   innings: 1,
   overNumber: 0,
-  predictedRuns: 4,
+  cycleNumber: 1,
+  predictedRunBucket: 0,
   wicketInOver: false,
   resolved: false,
   pointsAwarded: 0,
@@ -49,8 +50,9 @@ test('records a submission and applies its live resolution only once', () => {
   const resolved = {
     ...prediction,
     actualRuns: 4,
+    actualRunBucket: 0,
     actualWicketInOver: false,
-    pointsAwarded: 15,
+    pointsAwarded: 10,
     resolved: true,
   }
 
@@ -60,16 +62,22 @@ test('records a submission and applies its live resolution only once', () => {
   assert.equal(state.submitting, false)
   assert.equal(state.results.length, 1)
   assert.equal(state.results[0].resolved, true)
-  assert.equal(state.results[0].pointsAwarded, 15)
+  assert.equal(state.results[0].pointsAwarded, 10)
 })
 
 test('recovery results do not replace a newer live resolution', () => {
-  const resolved = { ...prediction, resolved: true, actualRuns: 4, pointsAwarded: 15 }
+  const resolved = {
+    ...prediction,
+    resolved: true,
+    actualRuns: 4,
+    actualRunBucket: 0,
+    pointsAwarded: 10,
+  }
   const stale = { ...prediction, resolved: false, actualRuns: null, pointsAwarded: 0 }
 
   const merged = mergePredictionResults([resolved], [stale])
 
   assert.equal(merged.length, 1)
   assert.equal(merged[0].resolved, true)
-  assert.equal(merged[0].pointsAwarded, 15)
+  assert.equal(merged[0].pointsAwarded, 10)
 })

@@ -27,6 +27,7 @@ public class MatchSimulationService {
     private final DemoPlayerRotationService playerRotationService;
     private final MatchEventPublisher matchEventPublisher;
     private final PredictionResolutionService predictionResolutionService;
+    private final DemoMatchService demoMatchService;
     private final String demoMatchId;
 
     public MatchSimulationService(
@@ -38,6 +39,7 @@ public class MatchSimulationService {
             DemoPlayerRotationService playerRotationService,
             MatchEventPublisher matchEventPublisher,
             PredictionResolutionService predictionResolutionService,
+            DemoMatchService demoMatchService,
             @Value("${app.demo.match-id:demo}") String demoMatchId
     ) {
         this.matchRepository = matchRepository;
@@ -48,6 +50,7 @@ public class MatchSimulationService {
         this.playerRotationService = playerRotationService;
         this.matchEventPublisher = matchEventPublisher;
         this.predictionResolutionService = predictionResolutionService;
+        this.demoMatchService = demoMatchService;
         this.demoMatchId = demoMatchId;
     }
 
@@ -94,6 +97,7 @@ public class MatchSimulationService {
         BallDelivery delivery = new BallDelivery(
                 match,
                 sequence,
+                match.getCurrentCycle(),
                 match.getCurrentInnings(),
                 match.getLegalBalls() / 6,
                 match.getLegalBalls() % 6 + 1,
@@ -113,9 +117,9 @@ public class MatchSimulationService {
         matchRepository.save(match);
         matchEventPublisher.publishDelivery(match, delivery);
         boolean legalOverCompleted = delivery.isLegalDelivery() && match.getLegalBalls() % 6 == 0;
-        LifecycleResult lifecycle = updateInningsAndLifecycle(match);
+        LifecycleResult lifecycle = updateInningsAndLifecycle(match, delivery);
         matchRepository.save(match);
-        if (lifecycle.completedInnings() != null) {
+        if (lifecycle.completedInnings() != null && !lifecycle.cycleStarted()) {
             matchEventPublisher.publishInningsCompleted(match, delivery, lifecycle.completedInnings());
             if (lifecycle.matchCompleted()) {
                 matchEventPublisher.publishMatchCompleted(match, delivery, lifecycle.completedInnings());
@@ -123,6 +127,7 @@ public class MatchSimulationService {
         }
         predictionResolutionService.resolveIfComplete(
                 match.getId(),
+                delivery.getCycleNumber(),
                 delivery.getInnings(),
                 delivery.getOverNumber(),
                 delivery.getSeq(),
@@ -132,7 +137,7 @@ public class MatchSimulationService {
         return delivery;
     }
 
-    private LifecycleResult updateInningsAndLifecycle(Match match) {
+    private LifecycleResult updateInningsAndLifecycle(Match match, BallDelivery delivery) {
         MatchInnings innings = ensureCurrentInnings(match);
         innings.setTotalRuns(match.getTotalRuns());
         innings.setWickets(match.getWickets());
@@ -152,6 +157,15 @@ public class MatchSimulationService {
 
         if (chaseCompleted || match.getCurrentInnings() >= match.getInningsLimit()) {
             completeMatch(match, innings);
+            inningsRepository.save(innings);
+            if (match.getId().equals(demoMatchId)) {
+                matchRepository.save(match);
+                matchEventPublisher.publishInningsCompleted(match, delivery, innings);
+                matchEventPublisher.publishMatchCompleted(match, delivery, innings);
+                demoMatchService.startNextCycle(match);
+                matchEventPublisher.publishCycleStarted(match);
+                return new LifecycleResult(innings, true, true);
+            }
             return new LifecycleResult(innings, true);
         }
 
@@ -169,7 +183,9 @@ public class MatchSimulationService {
     private void completeMatch(Match match, MatchInnings finalInnings) {
         match.setStatus(MatchStatus.COMPLETED);
         int firstInningsRuns = inningsRepository
-                .findByMatch_IdAndInningsNumber(match.getId(), 1)
+                .findByMatch_IdAndCycleNumberAndInningsNumber(
+                        match.getId(), match.getCurrentCycle(), 1
+                )
                 .map(MatchInnings::getTotalRuns)
                 .orElse(0);
         if (match.getCurrentInnings() == 1) {
@@ -187,7 +203,9 @@ public class MatchSimulationService {
     }
 
     private MatchInnings ensureCurrentInnings(Match match) {
-        return inningsRepository.findByMatch_IdAndInningsNumber(match.getId(), match.getCurrentInnings())
+        return inningsRepository.findByMatch_IdAndCycleNumberAndInningsNumber(
+                        match.getId(), match.getCurrentCycle(), match.getCurrentInnings()
+                )
                 .orElseGet(() -> {
                     MatchInnings innings = playerRotationService.initializeInnings(match);
                     return inningsRepository.save(innings);
@@ -199,6 +217,13 @@ public class MatchSimulationService {
                 .orElseThrow(() -> new MatchNotFoundException(matchId));
     }
 
-    private record LifecycleResult(MatchInnings completedInnings, boolean matchCompleted) {
+    private record LifecycleResult(
+            MatchInnings completedInnings,
+            boolean matchCompleted,
+            boolean cycleStarted
+    ) {
+        private LifecycleResult(MatchInnings completedInnings, boolean matchCompleted) {
+            this(completedInnings, matchCompleted, false);
+        }
     }
 }

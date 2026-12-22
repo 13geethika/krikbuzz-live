@@ -10,6 +10,7 @@ public record MatchResponse(
         String team2,
         String status,
         int currentInnings,
+        int currentCycle,
         int totalRuns,
         int wickets,
         int legalBalls,

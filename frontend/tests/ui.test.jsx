@@ -5,7 +5,7 @@ import {
   MemoryRouter,
   RouterProvider,
 } from 'react-router-dom'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import AppErrorBoundary from '../src/app/boundaries/AppErrorBoundary.jsx'
 import LazyRoute from '../src/app/boundaries/LazyRoute.jsx'
 import SiteHeader from '../src/components/navigation/SiteHeader.jsx'
@@ -18,6 +18,8 @@ import RecentDeliveries from '../src/modules/live-score/components/RecentDeliver
 import Scoreboard from '../src/modules/live-score/components/Scoreboard.jsx'
 import useBackendHealth from '../src/hooks/useBackendHealth.js'
 import useMatchData from '../src/modules/live-score/hooks/useMatchData.js'
+import FanPredictionsPanel from '../src/modules/predictions/components/FanPredictionsPanel.jsx'
+import useFanPredictions from '../src/modules/predictions/hooks/useFanPredictions.js'
 
 vi.mock('../src/hooks/useBackendHealth.js', () => ({ default: vi.fn() }))
 vi.mock('../src/modules/live-score/hooks/useMatchData.js', () => ({ default: vi.fn() }))
@@ -30,9 +32,7 @@ vi.mock('../src/modules/commentary/components/CommentaryPanel.jsx', () => ({
 vi.mock('../src/modules/discussions/components/MatchDiscussionPanel.jsx', () => ({
   default: () => <div>Discussion test content</div>,
 }))
-vi.mock('../src/modules/predictions/components/FanPredictionsPanel.jsx', () => ({
-  default: () => <div>Predictions test content</div>,
-}))
+vi.mock('../src/modules/predictions/hooks/useFanPredictions.js', () => ({ default: vi.fn() }))
 
 const demoMatch = {
   id: 'demo',
@@ -55,6 +55,30 @@ const demoMatch = {
 
 afterEach(() => {
   vi.restoreAllMocks()
+})
+
+beforeEach(() => {
+  useFanPredictions.mockReturnValue({
+    completed: true,
+    handleSubmit: vi.fn(),
+    participantError: null,
+    participantId: 'local-demo-player-01',
+    predictionWindow: null,
+    predictedRunBucket: '0',
+    retry: vi.fn(),
+    results: [],
+    setPredictedRunBucket: vi.fn(),
+    setWicketInOver: vi.fn(),
+    state: {
+      loading: false,
+      error: null,
+      submitError: null,
+      submitting: false,
+      leaderboard: [],
+    },
+    submittedPrediction: null,
+    wicketInOver: false,
+  })
 })
 
 describe('shared app experience', () => {
@@ -133,6 +157,78 @@ describe('real match data views', () => {
     rerender(<MemoryRouter><HomePage /></MemoryRouter>)
     expect(screen.getByRole('heading', { name: 'Live scores are unavailable' })).toBeInTheDocument()
     expect(screen.getByText('The match API returned HTTP 503.')).toBeInTheDocument()
+  })
+
+  it('puts the live scoreboard before the introductory hero on the dashboard', () => {
+    useBackendHealth.mockReturnValue({ status: 'online', error: null, retry: vi.fn() })
+    useMatchData.mockReturnValue({
+      status: 'ready',
+      connectionStatus: 'connected',
+      syncStatus: 'live',
+      matches: [demoMatch],
+      match: demoMatch,
+      balls: [],
+      retry: vi.fn(),
+      error: null,
+    })
+    const { container } = render(<MemoryRouter><HomePage /></MemoryRouter>)
+
+    const featuredMatch = container.querySelector('.home-featured')
+    const hero = container.querySelector('.home-hero')
+    expect(featuredMatch.compareDocumentPosition(hero) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(screen.getByText('80/3')).toBeInTheDocument()
+    expect(screen.getByText('Live data')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /open match centre/i })).toHaveAttribute(
+      'href',
+      '/matches/demo',
+    )
+  })
+
+  it('lets fans choose a run bucket and wicket outcome before submitting', () => {
+    const handleSubmit = vi.fn((event) => event.preventDefault())
+    const setPredictedRunBucket = vi.fn()
+    const setWicketInOver = vi.fn()
+    useFanPredictions.mockReturnValue({
+      completed: false,
+      handleSubmit,
+      participantError: null,
+      participantId: 'local-demo-player-01',
+      predictionWindow: {
+        open: true,
+        innings: 1,
+        overNumber: 2,
+        legalBalls: 12,
+        closeCondition: 'Locks when over 3 begins.',
+      },
+      predictedRunBucket: '0',
+      retry: vi.fn(),
+      results: [],
+      setPredictedRunBucket,
+      setWicketInOver,
+      state: {
+        loading: false,
+        error: null,
+        submitError: null,
+        submitting: false,
+        leaderboard: [],
+      },
+      submittedPrediction: null,
+      wicketInOver: false,
+    })
+
+    render(<FanPredictionsPanel
+      match={demoMatch}
+      connectionStatus="connected"
+      predictionEvents={[]}
+    />)
+    fireEvent.change(screen.getByLabelText('Runs bucket'), { target: { value: '2' } })
+    fireEvent.click(screen.getByLabelText('A wicket will fall'))
+    fireEvent.submit(screen.getByRole('button', { name: 'Lock prediction' }).closest('form'))
+
+    expect(setPredictedRunBucket).toHaveBeenCalledWith('2')
+    expect(setWicketInOver).toHaveBeenCalledWith(true)
+    expect(handleSubmit).toHaveBeenCalledOnce()
+    expect(screen.getByText(/wicket picks are used as leaderboard tie-breakers/i)).toBeInTheDocument()
   })
 
   it('renders a match card with API score, status, and a detail link', () => {

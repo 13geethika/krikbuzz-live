@@ -22,6 +22,8 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -35,6 +37,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class MatchDiscussionApiIntegrationTest extends MatchIntegrationTestSupport {
 
     private static final String PARTICIPANT_ID = "local-phase7-user-01";
+    private static final AtomicInteger REMOTE_ADDRESS_COUNTER = new AtomicInteger(1);
 
     @Autowired
     private MockMvc mockMvc;
@@ -65,9 +68,11 @@ class MatchDiscussionApiIntegrationTest extends MatchIntegrationTestSupport {
 
     @Autowired
     private MatchInningsRepository inningsRepository;
+    private String remoteAddress;
 
     @BeforeEach
     void setUp() {
+        remoteAddress = "198.51.100." + REMOTE_ADDRESS_COUNTER.getAndUpdate(value -> value % 250 + 1);
         discussionRepository.deleteAll(discussionRepository.findAllByOrderByIdDesc());
         leaderboardRepository.deleteAll();
         predictionRepository.deleteAll();
@@ -95,7 +100,7 @@ class MatchDiscussionApiIntegrationTest extends MatchIntegrationTestSupport {
     @Test
     void postsMessagesAndRepliesAndReturnsNewestFirst() throws Exception {
         long parentId = postMessage("demo", "Great shot through cover!").get("id").asLong();
-        mockMvc.perform(post("/api/matches/demo/discussion/{parentId}/replies", parentId)
+        mockMvc.perform(withRemoteAddress(post("/api/matches/demo/discussion/{parentId}/replies", parentId))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(requestJson("Replying to that boundary.")))
                 .andExpect(status().isOk())
@@ -149,12 +154,12 @@ class MatchDiscussionApiIntegrationTest extends MatchIntegrationTestSupport {
 
     @Test
     void validatesMessagesAndMatchScopedReplyTargets() throws Exception {
-        mockMvc.perform(post("/api/matches/demo/discussion")
+        mockMvc.perform(withRemoteAddress(post("/api/matches/demo/discussion"))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(requestJson(" ")))
                 .andExpect(status().isBadRequest());
 
-        mockMvc.perform(post("/api/matches/demo/discussion")
+        mockMvc.perform(withRemoteAddress(post("/api/matches/demo/discussion"))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(requestJson("x".repeat(501))))
                 .andExpect(status().isBadRequest());
@@ -169,14 +174,14 @@ class MatchDiscussionApiIntegrationTest extends MatchIntegrationTestSupport {
                 20,
                 2
         ));
-        mockMvc.perform(post("/api/matches/other-match/discussion/{parentId}/replies", parentId)
+        mockMvc.perform(withRemoteAddress(post("/api/matches/other-match/discussion/{parentId}/replies", parentId))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(requestJson("Cross-match reply.")))
                 .andExpect(status().isNotFound());
 
         mockMvc.perform(get("/api/matches/missing/discussion"))
                 .andExpect(status().isNotFound());
-        mockMvc.perform(post("/api/matches/missing/discussion")
+        mockMvc.perform(withRemoteAddress(post("/api/matches/missing/discussion"))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(requestJson("Message to missing match.")))
                 .andExpect(status().isNotFound());
@@ -196,8 +201,41 @@ class MatchDiscussionApiIntegrationTest extends MatchIntegrationTestSupport {
                 .andExpect(jsonPath("$.messages.length()").value(1));
     }
 
+    @Test
+    void exposesChatContractWithAbuseModerationAndRateLimiting() throws Exception {
+        mockMvc.perform(post("/api/matches/demo/chat")
+                        .with(request -> {
+                            request.setRemoteAddr(remoteAddress);
+                            return request;
+                        })
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"text\":\"go die\"}"))
+                .andExpect(status().isUnprocessableEntity());
+
+        String chatAddress = "203.0.113.42";
+        for (int message = 0; message < 5; message++) {
+            mockMvc.perform(post("/api/matches/demo/chat")
+                            .with(request -> {
+                                request.setRemoteAddr(chatAddress);
+                                return request;
+                            })
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"text\":\"Chat message " + message + "\"}"))
+                    .andExpect(status().isOk());
+        }
+        mockMvc.perform(post("/api/matches/demo/chat")
+                        .with(request -> {
+                            request.setRemoteAddr(chatAddress);
+                            return request;
+                        })
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"text\":\"One too many\"}"))
+                .andExpect(status().isTooManyRequests());
+    }
+
     private JsonNode postMessage(String matchId, String content) throws Exception {
-        return objectMapper.readTree(mockMvc.perform(post("/api/matches/{matchId}/discussion", matchId)
+        return objectMapper.readTree(mockMvc.perform(withRemoteAddress(
+                        post("/api/matches/{matchId}/discussion", matchId))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(requestJson(content)))
                 .andExpect(status().isOk())
@@ -206,6 +244,13 @@ class MatchDiscussionApiIntegrationTest extends MatchIntegrationTestSupport {
 
     private String requestJson(String content) throws Exception {
         return objectMapper.writeValueAsString(new Request(PARTICIPANT_ID, content));
+    }
+
+    private MockHttpServletRequestBuilder withRemoteAddress(MockHttpServletRequestBuilder request) {
+        return request.with(servletRequest -> {
+            servletRequest.setRemoteAddr(remoteAddress);
+            return servletRequest;
+        });
     }
 
     private record Request(String participantId, String content) {

@@ -20,8 +20,8 @@ import java.time.Instant;
 @Table(
         name = "match_innings",
         uniqueConstraints = @UniqueConstraint(
-                name = "uk_match_innings_number",
-                columnNames = {"match_id", "innings_number"}
+                name = "uk_match_innings_cycle_number",
+                columnNames = {"match_id", "cycle_number", "innings_number"}
         )
 )
 public class MatchInnings {
@@ -40,6 +40,9 @@ public class MatchInnings {
 
     @Column(name = "innings_number", nullable = false)
     private int inningsNumber;
+
+    @Column(name = "cycle_number", nullable = false)
+    private int cycleNumber;
 
     @Column(name = "batting_team", length = 80, nullable = false)
     private String battingTeam;
@@ -81,7 +84,19 @@ public class MatchInnings {
             String bowlingTeam,
             Integer targetRuns
     ) {
+        this(match, 1, inningsNumber, battingTeam, bowlingTeam, targetRuns);
+    }
+
+    public MatchInnings(
+            Match match,
+            int cycleNumber,
+            int inningsNumber,
+            String battingTeam,
+            String bowlingTeam,
+            Integer targetRuns
+    ) {
         this.match = match;
+        this.cycleNumber = cycleNumber;
         this.inningsNumber = inningsNumber;
         this.battingTeam = battingTeam;
         this.bowlingTeam = bowlingTeam;
@@ -110,6 +125,10 @@ public class MatchInnings {
 
     public int getInningsNumber() {
         return inningsNumber;
+    }
+
+    public int getCycleNumber() {
+        return cycleNumber;
     }
 
     public String getBattingTeam() {

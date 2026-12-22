@@ -11,6 +11,7 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
 class AskMatchServiceTest {
 
@@ -70,6 +71,25 @@ class AskMatchServiceTest {
                 .contains("3 wickets have fallen"));
         assertTrue(fallback.answer(context, "Will a wicket fall in the next over?")
                 .contains("cannot predict whether a wicket will fall"));
+    }
+
+    @Test
+    void answersUnavailableStatisticsExplicitlyWithoutCallingGemini() {
+        AtomicReference<Boolean> providerCalled = new AtomicReference<>(false);
+        AskMatchService service = new AskMatchService(
+                matchId -> knownContext(),
+                (prompt, temperature, maxTokens) -> {
+                    providerCalled.set(true);
+                    return Optional.empty();
+                },
+                new AskMatchFallback()
+        );
+
+        AskMatchResponse response = service.ask("demo", "Who is the top scorer?");
+
+        assertEquals(AskMatchSource.FALLBACK, response.source());
+        assertTrue(response.answer().contains("player and innings statistics"));
+        assertFalse(providerCalled.get());
     }
 
     private AskMatchContext knownContext() {

@@ -1,7 +1,9 @@
 export default function ConnectionStatus({ status }) {
   const connected = status === 'connected'
   const label = connected
-    ? 'Live updates connected'
+    ? status === 'catching-up'
+      ? 'Catching up on missed deliveries'
+      : 'Live updates connected'
     : status === 'reconnecting'
       ? 'Reconnecting to live updates'
       : 'Connecting to live updates'

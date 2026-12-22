@@ -4,7 +4,7 @@ import TeamBadge from '../../../components/ui/TeamBadge.jsx'
 import { getRequiredRunRate, formatRunRate } from '../../../utils/score.js'
 import ConnectionStatus from './ConnectionStatus.jsx'
 
-export default function Scoreboard({ match, connectionStatus }) {
+export default function Scoreboard({ match, connectionStatus, syncStatus = 'live' }) {
   const requiredRunRate = getRequiredRunRate(match)
   const recordedOversExceedLimit = Number(match.legalBalls) > Number(match.oversLimit) * 6
 
@@ -18,7 +18,9 @@ export default function Scoreboard({ match, connectionStatus }) {
           </div>
           <h1 id="scoreboard-title">{match.matchName || `${match.team1 || 'Team 1'} vs ${match.team2 || 'Team 2'}`}</h1>
         </div>
-        {match.status === 'LIVE' && <ConnectionStatus status={connectionStatus} />}
+        {match.status === 'LIVE' && (
+          <ConnectionStatus status={syncStatus === 'catching-up' ? syncStatus : connectionStatus} />
+        )}
       </div>
 
       <div className="scoreboard__main">
@@ -35,7 +37,9 @@ export default function Scoreboard({ match, connectionStatus }) {
         </div>
 
         <div className="scoreboard__score">
-          <span className="scoreboard__innings">INNINGS {match.currentInnings || '—'}</span>
+          <span className="scoreboard__innings">
+            CYCLE {match.currentCycle ?? 1} · INNINGS {match.currentInnings || '—'}
+          </span>
           <strong aria-live="polite" aria-atomic="true">
             {match.totalRuns ?? '—'}<span>/{match.wickets ?? '—'}</span>
           </strong>

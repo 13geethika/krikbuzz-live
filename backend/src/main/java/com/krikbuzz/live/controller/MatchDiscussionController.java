@@ -3,7 +3,9 @@ package com.krikbuzz.live.controller;
 import com.krikbuzz.live.dto.DiscussionMessageRequest;
 import com.krikbuzz.live.dto.DiscussionMessageResponse;
 import com.krikbuzz.live.dto.DiscussionPageResponse;
+import com.krikbuzz.live.service.ChatModerationService;
 import com.krikbuzz.live.service.MatchDiscussionService;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -25,9 +27,14 @@ import org.springframework.web.bind.annotation.RestController;
 public class MatchDiscussionController {
 
     private final MatchDiscussionService discussionService;
+    private final ChatModerationService moderationService;
 
-    public MatchDiscussionController(MatchDiscussionService discussionService) {
+    public MatchDiscussionController(
+            MatchDiscussionService discussionService,
+            ChatModerationService moderationService
+    ) {
         this.discussionService = discussionService;
+        this.moderationService = moderationService;
     }
 
     @GetMapping
@@ -58,8 +65,10 @@ public class MatchDiscussionController {
             @Size(max = 64)
             @Pattern(regexp = "[A-Za-z0-9_-]+")
             String matchId,
-            @Valid @RequestBody DiscussionMessageRequest request
+            @Valid @RequestBody DiscussionMessageRequest request,
+            HttpServletRequest servletRequest
     ) {
+        moderationService.validateAndConsume(servletRequest.getRemoteAddr(), request.content());
         return discussionService.postMessage(matchId, request);
     }
 
@@ -73,8 +82,10 @@ public class MatchDiscussionController {
             @PathVariable
             @Min(1)
             long parentMessageId,
-            @Valid @RequestBody DiscussionMessageRequest request
+            @Valid @RequestBody DiscussionMessageRequest request,
+            HttpServletRequest servletRequest
     ) {
+        moderationService.validateAndConsume(servletRequest.getRemoteAddr(), request.content());
         return discussionService.reply(matchId, parentMessageId, request);
     }
 }

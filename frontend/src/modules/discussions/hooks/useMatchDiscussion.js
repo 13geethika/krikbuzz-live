@@ -14,6 +14,8 @@ function getErrorMessage(error) {
   if (axios.isAxiosError(error)) {
     if (error.response?.status === 404) return 'This match could not be found.'
     if (error.response?.status === 400) return 'Check the message and try again.'
+    if (error.response?.status === 422) return 'That message was blocked by the demo moderation filter.'
+    if (error.response?.status === 429) return 'You are sending messages too quickly. Please wait before posting again.'
     return 'Discussion is unavailable right now. Please try again.'
   }
   return error instanceof Error ? error.message : 'Discussion is unavailable right now.'

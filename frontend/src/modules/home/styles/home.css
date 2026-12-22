@@ -1,14 +1,43 @@
 .home-page {
-  padding-top: 3.25rem;
+  display: flex;
+  flex-direction: column;
+  padding-top: 1.5rem;
+}
+
+.home-featured {
+  padding: 1.25rem 0 2rem;
+}
+
+.home-hero {
+  min-height: 0;
+  padding-block: 1rem 1.5rem;
+}
+
+.home-hero h1 {
+  max-width: 780px;
+  margin-top: 0.65rem;
+  font-size: clamp(1.8rem, 3.8vw, 3rem);
+}
+
+.home-hero__description {
+  margin-top: 0.55rem;
+}
+
+.home-hero__actions {
+  margin-top: 0.8rem;
+}
+
+.home-hero__index {
+  display: none;
 }
 
 .home-hero {
   position: relative;
   display: grid;
-  min-height: 330px;
+  min-height: 0;
   align-items: center;
-  grid-template-columns: minmax(0, 1fr) 70px;
-  padding: 2rem 0 3rem;
+  grid-template-columns: minmax(0, 1fr);
+  padding: 1rem 0 1.5rem;
   border-bottom: 1px solid var(--color-border);
 }
 
@@ -17,9 +46,6 @@
 }
 
 .home-hero h1 {
-  max-width: 780px;
-  margin-top: 1.15rem;
-  font-size: clamp(2.6rem, 6vw, 5rem);
   letter-spacing: -0.06em;
 }
 
@@ -30,7 +56,6 @@
 
 .home-hero__description {
   max-width: 570px;
-  margin-top: 1.25rem;
   color: var(--color-muted);
   font-size: 1rem;
 }
@@ -39,29 +64,10 @@
   display: flex;
   flex-wrap: wrap;
   gap: 0.65rem;
-  margin-top: 1.6rem;
-}
-
-.home-hero__index {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  align-self: end;
-  justify-self: end;
-  color: var(--color-muted);
-  font-size: 0.67rem;
-  font-weight: 680;
-  letter-spacing: 0.12em;
-}
-
-.home-hero__index span {
-  width: 30px;
-  height: 1px;
-  background: var(--color-border-strong);
 }
 
 .home-featured {
-  padding: 3rem 0 3.5rem;
+  padding: 1.25rem 0 2rem;
 }
 
 .featured-match {
@@ -187,6 +193,15 @@
 }
 
 .connection-indicator--reconnecting > span {
+  background: var(--color-warning);
+  box-shadow: 0 0 0 3px rgb(239 196 107 / 12%);
+}
+
+.connection-indicator--catching-up {
+  color: var(--color-warning);
+}
+
+.connection-indicator--catching-up > span {
   background: var(--color-warning);
   box-shadow: 0 0 0 3px rgb(239 196 107 / 12%);
 }
@@ -388,7 +403,7 @@
   .home-hero {
     min-height: 0;
     grid-template-columns: 1fr;
-    padding: 2rem 0;
+    padding: 1rem 0 1.5rem;
   }
 
   .home-hero__index {
@@ -396,7 +411,7 @@
   }
 
   .home-featured {
-    padding-block: 2rem 2.5rem;
+    padding-block: 1rem 1.5rem;
   }
 
   .featured-match__header,

@@ -40,6 +40,18 @@ public class MatchEventPublisher {
         publish(MatchEventType.MATCH_COMPLETED, match, delivery, toInningsResponse(innings));
     }
 
+    public void publishCycleStarted(Match match) {
+        applicationEventPublisher.publishEvent(new MatchEventMessage(
+                MatchEventType.CYCLE_STARTED,
+                match.getId(),
+                match.getLastDeliverySeq(),
+                null,
+                toScoreUpdate(match),
+                null,
+                null
+        ));
+    }
+
     public void publishCommentary(CommentaryResponse commentary) {
         applicationEventPublisher.publishEvent(new MatchEventMessage(
                 MatchEventType.COMMENTARY,
@@ -90,22 +102,7 @@ public class MatchEventPublisher {
                 match.getId(),
                 delivery.getSeq(),
                 toBallResponse(delivery),
-                new MatchScoreUpdate(
-                        match.getMatchName(),
-                        match.getTeam1(),
-                        match.getTeam2(),
-                        match.getStatus().name(),
-                        match.getCurrentInnings(),
-                        match.getTotalRuns(),
-                        match.getWickets(),
-                        match.getLegalBalls(),
-                        scoringService.formatOvers(match.getLegalBalls()),
-                        scoringService.calculateRunRate(match.getTotalRuns(), match.getLegalBalls()),
-                        match.getOversLimit(),
-                        match.getTargetRuns(),
-                        match.getResult(),
-                        match.getLastDeliverySeq()
-                ),
+                toScoreUpdate(match),
                 completedInnings,
                 null
         ));
@@ -114,6 +111,7 @@ public class MatchEventPublisher {
     private BallResponse toBallResponse(BallDelivery delivery) {
         return new BallResponse(
                 delivery.getSeq(),
+                delivery.getCycleNumber(),
                 delivery.getInnings(),
                 delivery.getOverNumber(),
                 delivery.getBallNumber(),
@@ -129,8 +127,29 @@ public class MatchEventPublisher {
         );
     }
 
+    private MatchScoreUpdate toScoreUpdate(Match match) {
+        return new MatchScoreUpdate(
+                match.getMatchName(),
+                match.getTeam1(),
+                match.getTeam2(),
+                match.getStatus().name(),
+                match.getCurrentInnings(),
+                match.getCurrentCycle(),
+                match.getTotalRuns(),
+                match.getWickets(),
+                match.getLegalBalls(),
+                scoringService.formatOvers(match.getLegalBalls()),
+                scoringService.calculateRunRate(match.getTotalRuns(), match.getLegalBalls()),
+                match.getOversLimit(),
+                match.getTargetRuns(),
+                match.getResult(),
+                match.getLastDeliverySeq()
+        );
+    }
+
     private InningsResponse toInningsResponse(MatchInnings innings) {
         return new InningsResponse(
+                innings.getCycleNumber(),
                 innings.getInningsNumber(),
                 innings.getBattingTeam(),
                 innings.getBowlingTeam(),

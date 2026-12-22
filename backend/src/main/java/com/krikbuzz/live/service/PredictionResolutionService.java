@@ -18,7 +18,7 @@ import java.util.List;
 public class PredictionResolutionService {
 
     private static final int EXACT_RUNS_POINTS = 10;
-    private static final int WICKET_RESULT_POINTS = 5;
+    private static final int ADJACENT_RUNS_POINTS = 3;
 
     private final BallDeliveryRepository deliveryRepository;
     private final MatchPredictionRepository predictionRepository;
@@ -40,6 +40,7 @@ public class PredictionResolutionService {
     @Transactional(propagation = Propagation.MANDATORY)
     public void resolveIfComplete(
             String matchId,
+            int cycleNumber,
             int innings,
             int overNumber,
             long deliverySeq,
@@ -47,7 +48,9 @@ public class PredictionResolutionService {
             boolean legalOverCompleted
     ) {
         List<BallDelivery> deliveries = deliveryRepository
-                .findByMatch_IdAndInningsAndOverNumberOrderBySeqAsc(matchId, innings, overNumber);
+                .findByMatch_IdAndCycleNumberAndInningsAndOverNumberOrderBySeqAsc(
+                        matchId, cycleNumber, innings, overNumber
+                );
         if (deliveries.isEmpty()) {
             return;
         }
@@ -60,15 +63,18 @@ public class PredictionResolutionService {
         boolean actualWicket = deliveries.stream().anyMatch(BallDelivery::isWicket);
         List<MatchPrediction> predictions = predictionRepository.findUnresolvedWindowForUpdate(
                 matchId,
+                cycleNumber,
                 innings,
                 overNumber
         );
         Instant resolvedAt = Instant.now();
         for (MatchPrediction prediction : predictions) {
-            boolean exactRuns = prediction.getPredictedRuns() == actualRuns;
+            int actualRunBucket = runBucket(actualRuns);
+            int bucketDistance = Math.abs(prediction.getPredictedRunBucket() - actualRunBucket);
+            boolean exactRuns = bucketDistance == 0;
             boolean exactWicket = prediction.isPredictedWicket() == actualWicket;
-            int points = (exactRuns ? EXACT_RUNS_POINTS : 0)
-                    + (exactWicket ? WICKET_RESULT_POINTS : 0);
+            int points = exactRuns ? EXACT_RUNS_POINTS
+                    : bucketDistance == 1 ? ADJACENT_RUNS_POINTS : 0;
             prediction.resolve(actualRuns, actualWicket, points, resolvedAt);
 
             MatchLeaderboardEntry entry = leaderboardRepository
@@ -92,16 +98,22 @@ public class PredictionResolutionService {
                 prediction.getMatch().getId(),
                 prediction.getParticipant().getParticipantId(),
                 prediction.getParticipant().getDisplayName(),
+                prediction.getCycleNumber(),
                 prediction.getInningsNumber(),
                 prediction.getOverNumber(),
-                prediction.getPredictedRuns(),
+                prediction.getPredictedRunBucket(),
                 prediction.isPredictedWicket(),
                 prediction.getActualRuns(),
+                prediction.getActualRuns() == null ? null : runBucket(prediction.getActualRuns()),
                 prediction.getActualWicket(),
                 prediction.getPointsAwarded(),
                 prediction.isResolved(),
                 prediction.getCreatedAt(),
                 prediction.getResolvedAt()
         );
+    }
+
+    private int runBucket(int runs) {
+        return runs <= 5 ? 0 : runs <= 10 ? 1 : 2;
     }
 }

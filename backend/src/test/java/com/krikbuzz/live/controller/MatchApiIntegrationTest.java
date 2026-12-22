@@ -1,6 +1,9 @@
 package com.krikbuzz.live.controller;
 
 import com.krikbuzz.live.entity.ExtraType;
+import com.krikbuzz.live.entity.BallDelivery;
+import com.krikbuzz.live.dto.MatchEventMessage;
+import com.krikbuzz.live.dto.MatchEventType;
 import com.krikbuzz.live.entity.Match;
 import com.krikbuzz.live.repository.MatchCommentaryRepository;
 import com.krikbuzz.live.entity.MatchInnings;
@@ -10,6 +13,7 @@ import com.krikbuzz.live.repository.MatchInningsRepository;
 import com.krikbuzz.live.repository.MatchRepository;
 import com.krikbuzz.live.service.DeliveryOutcome;
 import com.krikbuzz.live.service.MatchSimulationService;
+import com.krikbuzz.live.service.DemoMatchService;
 import com.krikbuzz.live.websocket.MatchWebSocketHandler;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -63,6 +67,9 @@ class MatchApiIntegrationTest extends MatchIntegrationTestSupport {
 
     @Autowired
     private MatchSimulationService matchSimulationService;
+
+    @Autowired
+    private DemoMatchService demoMatchService;
 
     @Autowired
     private MatchWebSocketHandler matchWebSocketHandler;
@@ -182,71 +189,155 @@ class MatchApiIntegrationTest extends MatchIntegrationTestSupport {
     @Test
     void completesTiedMatchAfterConfiguredOversAndPersistsBothInnings() {
         replaceDemoMatch(new Match(
-                "demo", "Harbor Hawks vs Summit Strikers",
+                "finite-match", "Harbor Hawks vs Summit Strikers",
                 "Harbor Hawks", "Summit Strikers", MatchStatus.LIVE, 1, 2
         ));
 
         for (int ball = 0; ball < 6; ball++) {
             matchSimulationService.recordDelivery(
-                    "demo", "Aarav Mehta", "Jack Morgan",
+                    "finite-match", "Aarav Mehta", "Jack Morgan",
                     new DeliveryOutcome(0, 0, ExtraType.NONE, false, null)
             );
         }
-        Match afterFirstInnings = matchRepository.findById("demo").orElseThrow();
+        Match afterFirstInnings = matchRepository.findById("finite-match").orElseThrow();
         assertEquals(2, afterFirstInnings.getCurrentInnings());
         assertEquals(1, afterFirstInnings.getTargetRuns());
 
         for (int ball = 0; ball < 6; ball++) {
             matchSimulationService.recordDelivery(
-                    "demo", "Oliver Bennett", "Arjun Nair",
+                    "finite-match", "Oliver Bennett", "Arjun Nair",
                     new DeliveryOutcome(0, 0, ExtraType.NONE, false, null)
             );
         }
 
-        Match completed = matchRepository.findById("demo").orElseThrow();
+        Match completed = matchRepository.findById("finite-match").orElseThrow();
         assertEquals(MatchStatus.COMPLETED, completed.getStatus());
         assertEquals("Match tied", completed.getResult());
-        assertEquals(2, inningsRepository.findByMatch_IdOrderByInningsNumberAsc("demo").size());
-        assertEquals(true, inningsRepository.findByMatch_IdAndInningsNumber("demo", 1)
+        assertEquals(2, inningsRepository.findByMatch_IdOrderByInningsNumberAsc("finite-match").size());
+        assertEquals(true, inningsRepository.findByMatch_IdAndInningsNumber("finite-match", 1)
                 .orElseThrow().isCompleted());
         assertThrows(IllegalStateException.class, () -> matchSimulationService.recordDelivery(
-                "demo", "Oliver Bennett", "Arjun Nair",
+                "finite-match", "Oliver Bennett", "Arjun Nair",
                 new DeliveryOutcome(1, 0, ExtraType.NONE, false, null)
         ));
     }
 
     @Test
     void completesSuccessfulRunChaseAndStopsScheduledDeliveries() {
+        replaceDemoMatch(new Match(
+                "finite-match", "Harbor Hawks vs Summit Strikers",
+                "Harbor Hawks", "Summit Strikers", MatchStatus.LIVE, 20, 2
+        ));
         matchSimulationService.recordDelivery(
-                "demo", "Aarav Mehta", "Jack Morgan",
+                "finite-match", "Aarav Mehta", "Jack Morgan",
                 new DeliveryOutcome(1, 0, ExtraType.NONE, false, null)
         );
         for (int wicket = 0; wicket < 10; wicket++) {
             matchSimulationService.recordDelivery(
-                    "demo",
+                    "finite-match",
                     "Aarav Mehta",
                     "Jack Morgan",
                     new DeliveryOutcome(0, 0, ExtraType.NONE, true, "BOWLED")
             );
         }
-        assertEquals(2, matchRepository.findById("demo").orElseThrow().getCurrentInnings());
+
+        assertEquals(2, matchRepository.findById("finite-match").orElseThrow().getCurrentInnings());
 
         matchSimulationService.recordDelivery(
-                "demo", "Oliver Bennett", "Arjun Nair",
+                "finite-match", "Oliver Bennett", "Arjun Nair",
                 new DeliveryOutcome(2, 0, ExtraType.NONE, false, null)
         );
 
-        Match completed = matchRepository.findById("demo").orElseThrow();
+        Match completed = matchRepository.findById("finite-match").orElseThrow();
         assertEquals(MatchStatus.COMPLETED, completed.getStatus());
         assertEquals("Summit Strikers won by 10 wickets", completed.getResult());
-        assertEquals(2, inningsRepository.findByMatch_IdOrderByInningsNumberAsc("demo").size());
-        assertEquals(true, matchSimulationService.simulateNextDemoDelivery().isEmpty());
+        assertEquals(2, inningsRepository.findByMatch_IdOrderByInningsNumberAsc("finite-match").size());
+        assertThrows(IllegalStateException.class, () -> matchSimulationService.recordDelivery(
+                "finite-match", "Oliver Bennett", "Arjun Nair",
+                new DeliveryOutcome(0, 0, ExtraType.NONE, false, null)
+        ));
+    }
+
+    @Test
+    void rollsThroughSuccessiveDemoCyclesWithoutDeletingHistoryOrResettingTheSequence() throws Exception {
+        replaceDemoMatch(new Match(
+                "demo", "Harbor Hawks vs Summit Strikers",
+                "Harbor Hawks", "Summit Strikers", MatchStatus.LIVE, 1, 2
+        ));
+
+        for (int ball = 0; ball < 12; ball++) {
+            matchSimulationService.recordDelivery(
+                    "demo",
+                    ball < 6 ? "Aarav Mehta" : "Oliver Bennett",
+                    ball < 6 ? "Jack Morgan" : "Arjun Nair",
+                    new DeliveryOutcome(0, 0, ExtraType.NONE, false, null)
+            );
+        }
+
+        Match nextCycle = matchRepository.findById("demo").orElseThrow();
+        assertEquals(MatchStatus.LIVE, nextCycle.getStatus());
+        assertEquals(2, nextCycle.getCurrentCycle());
+        assertEquals(1, nextCycle.getCurrentInnings());
+        assertEquals(0, nextCycle.getTotalRuns());
+        assertEquals(0, nextCycle.getWickets());
+        assertEquals(0, nextCycle.getLegalBalls());
+        assertEquals(12, nextCycle.getLastDeliverySeq());
+        assertEquals(3, inningsRepository.findByMatch_IdOrderByCycleNumberAscInningsNumberAsc("demo").size());
+        assertEquals(true, inningsRepository.findByMatch_IdAndCycleNumberAndInningsNumber("demo", 1, 1)
+                .orElseThrow().isCompleted());
+        assertEquals(true, inningsRepository.findByMatch_IdAndCycleNumberAndInningsNumber("demo", 1, 2)
+                .orElseThrow().isCompleted());
+
+        assertEquals(false, demoMatchService.initializeDemoMatch());
+        assertEquals(2, nextCycle.getCurrentCycle());
+        assertEquals(12, nextCycle.getLastDeliverySeq());
+
+        BallDelivery nextDelivery = matchSimulationService.simulateNextDemoDelivery().orElseThrow();
+        assertEquals(13, nextDelivery.getSeq());
+        assertEquals(2, nextDelivery.getCycleNumber());
+        assertEquals(1, nextDelivery.getInnings());
+        mockMvc.perform(get("/api/matches"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].currentCycle").value(2))
+                .andExpect(jsonPath("$[0].currentInnings").value(1))
+                .andExpect(jsonPath("$[0].innings[0].cycleNumber").value(1))
+                .andExpect(jsonPath("$[0].innings[2].cycleNumber").value(2));
+
+        int cycleTwoDeliveries = 0;
+        while (matchRepository.findById("demo").orElseThrow().getCurrentCycle() == 2
+                && cycleTwoDeliveries < 20) {
+            Match current = matchRepository.findById("demo").orElseThrow();
+            matchSimulationService.recordDelivery(
+                    "demo",
+                    current.getCurrentInnings() == 1 ? "Aarav Mehta" : "Oliver Bennett",
+                    current.getCurrentInnings() == 1 ? "Jack Morgan" : "Arjun Nair",
+                    new DeliveryOutcome(0, 0, ExtraType.NONE, false, null)
+            );
+            cycleTwoDeliveries++;
+        }
+
+        Match thirdCycle = matchRepository.findById("demo").orElseThrow();
+        assertEquals(3, thirdCycle.getCurrentCycle());
+        assertEquals(5, inningsRepository.findByMatch_IdOrderByCycleNumberAscInningsNumberAsc("demo").size());
+        assertEquals(true, inningsRepository.findByMatch_IdAndCycleNumberAndInningsNumber("demo", 2, 1)
+                .orElseThrow().isCompleted());
+        assertEquals(true, inningsRepository.findByMatch_IdAndCycleNumberAndInningsNumber("demo", 2, 2)
+                .orElseThrow().isCompleted());
+        org.junit.jupiter.api.Assertions.assertNotNull(
+                inningsRepository.findByMatch_IdAndCycleNumberAndInningsNumber("demo", 2, 2)
+                        .orElseThrow().getResult()
+        );
+        assertEquals(1, thirdCycle.getCurrentInnings());
+        long sequenceBeforeThirdCycleDelivery = thirdCycle.getLastDeliverySeq();
+        BallDelivery thirdCycleDelivery = matchSimulationService.simulateNextDemoDelivery().orElseThrow();
+        assertEquals(sequenceBeforeThirdCycleDelivery + 1, thirdCycleDelivery.getSeq());
+        assertEquals(3, thirdCycleDelivery.getCycleNumber());
     }
 
     @Test
     void broadcastsDeliveryOnlyAfterItsTransactionCommits() throws Exception {
         RecordingWebSocketSession session = new RecordingWebSocketSession(
-                URI.create("ws://localhost/ws/matches/demo")
+                URI.create("ws://localhost/ws?matchId=demo&since=0")
         );
         matchWebSocketHandler.afterConnectionEstablished(session);
 
@@ -256,8 +347,12 @@ class MatchApiIntegrationTest extends MatchIntegrationTestSupport {
         );
 
         assertEquals(1, session.sentMessages.size());
+        matchWebSocketHandler.broadcast(new MatchEventMessage(
+                MatchEventType.DELIVERY, "demo", 1, null, null, null, null
+        ));
+        assertEquals(1, session.sentMessages.size());
         org.junit.jupiter.api.Assertions.assertTrue(
-                ((TextMessage) session.sentMessages.get(0)).getPayload().contains("\"type\":\"DELIVERY\"")
+                ((TextMessage) session.sentMessages.get(0)).getPayload().contains("\"type\":\"ball\"")
         );
         org.junit.jupiter.api.Assertions.assertTrue(
                 ((TextMessage) session.sentMessages.get(0)).getPayload().contains("\"totalRuns\":4")

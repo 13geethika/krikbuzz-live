@@ -45,6 +45,7 @@ class MatchSimulationServiceTest {
                 new DemoPlayerRotationService(),
                 new MatchEventPublisher(event -> { }, new CricketScoringService()),
                 predictionResolutionService(ballRepository),
+                mock(DemoMatchService.class),
                 DemoMatchService.DEMO_MATCH_ID
         );
 
@@ -89,6 +90,7 @@ class MatchSimulationServiceTest {
                 new DemoPlayerRotationService(),
                 new MatchEventPublisher(event -> { }, new CricketScoringService()),
                 predictionResolutionService(ballRepository),
+                mock(DemoMatchService.class),
                 DemoMatchService.DEMO_MATCH_ID
         );
 
@@ -104,22 +106,26 @@ class MatchSimulationServiceTest {
     private MatchInningsRepository mockInningsRepository() {
         MatchInningsRepository repository = mock(MatchInningsRepository.class);
         Map<String, MatchInnings> rows = new HashMap<>();
-        when(repository.findByMatch_IdAndInningsNumber(org.mockito.ArgumentMatchers.anyString(),
+        when(repository.findByMatch_IdAndCycleNumberAndInningsNumber(org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.anyInt(),
                 org.mockito.ArgumentMatchers.anyInt()))
                 .thenAnswer(invocation -> Optional.ofNullable(rows.get(
                         invocation.getArgument(0) + ":" + invocation.getArgument(1)
+                                + ":" + invocation.getArgument(2)
                 )));
         when(repository.save(any(MatchInnings.class))).thenAnswer(invocation -> {
             MatchInnings innings = invocation.getArgument(0);
-            rows.put(innings.getMatch().getId() + ":" + innings.getInningsNumber(), innings);
+            rows.put(innings.getMatch().getId() + ":" + innings.getCycleNumber()
+                    + ":" + innings.getInningsNumber(), innings);
             return innings;
         });
         return repository;
     }
 
     private PredictionResolutionService predictionResolutionService(BallDeliveryRepository ballRepository) {
-        when(ballRepository.findByMatch_IdAndInningsAndOverNumberOrderBySeqAsc(
+        when(ballRepository.findByMatch_IdAndCycleNumberAndInningsAndOverNumberOrderBySeqAsc(
                 org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.anyInt(),
                 org.mockito.ArgumentMatchers.anyInt(),
                 org.mockito.ArgumentMatchers.anyInt()
         )).thenReturn(java.util.List.of());

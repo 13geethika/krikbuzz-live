@@ -61,10 +61,12 @@ public class LegacyDemoMatchStateRepairService {
             changed = true;
         }
 
-        List<MatchInnings> innings = inningsRepository.findByMatch_IdOrderByInningsNumberAsc(match.getId());
+        List<MatchInnings> innings = inningsRepository
+                .findByMatch_IdOrderByCycleNumberAscInningsNumberAsc(match.getId());
         int currentInnings = match.getCurrentInnings();
         if (currentInnings < 1 || currentInnings > match.getInningsLimit()) {
             currentInnings = innings.stream()
+                    .filter(item -> item.getCycleNumber() == match.getCurrentCycle())
                     .filter(item -> !item.isCompleted())
                     .map(MatchInnings::getInningsNumber)
                     .filter(number -> number >= 1 && number <= match.getInningsLimit())
@@ -74,9 +76,12 @@ public class LegacyDemoMatchStateRepairService {
             changed = true;
         }
 
+        int activeInningsNumber = currentInnings;
         int legalBallLimit = match.getOversLimit() * 6;
         boolean legacyOversExceeded = match.getLegalBalls() > legalBallLimit
-                || innings.stream().anyMatch(item -> item.getLegalBalls() > legalBallLimit);
+                || innings.stream().anyMatch(item -> item.getCycleNumber() == match.getCurrentCycle()
+                && item.getInningsNumber() == activeInningsNumber
+                && item.getLegalBalls() > legalBallLimit);
         if (legacyOversExceeded) {
             if (match.getStatus() != MatchStatus.ARCHIVED) {
                 match.setStatus(MatchStatus.ARCHIVED);
@@ -87,7 +92,10 @@ public class LegacyDemoMatchStateRepairService {
                 changed = true;
             }
             for (MatchInnings item : innings) {
-                if (item.getLegalBalls() > legalBallLimit && !item.isCompleted()) {
+                if (item.getCycleNumber() == match.getCurrentCycle()
+                        && item.getInningsNumber() == activeInningsNumber
+                        && item.getLegalBalls() > legalBallLimit
+                        && !item.isCompleted()) {
                     item.setCompleted(true);
                     if (item.getResult() == null) {
                         item.setResult(match.getResult());
@@ -97,12 +105,13 @@ public class LegacyDemoMatchStateRepairService {
             }
         }
 
-        int activeInningsNumber = currentInnings;
         boolean hasCurrentInnings = innings.stream()
-                .anyMatch(item -> item.getInningsNumber() == activeInningsNumber);
+                .anyMatch(item -> item.getCycleNumber() == match.getCurrentCycle()
+                        && item.getInningsNumber() == activeInningsNumber);
         if (!hasCurrentInnings) {
             MatchInnings restored = new MatchInnings(
                     match,
+                    match.getCurrentCycle(),
                     currentInnings,
                     battingTeam(match, currentInnings),
                     bowlingTeam(match, currentInnings),

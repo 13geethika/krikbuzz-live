@@ -43,6 +43,7 @@ public class MatchService {
                 match.getTeam2(),
                 match.getStatus().name(),
                 match.getCurrentInnings(),
+                match.getCurrentCycle(),
                 match.getTotalRuns(),
                 match.getWickets(),
                 match.getLegalBalls(),
@@ -54,6 +55,7 @@ public class MatchService {
                 match.getLastDeliverySeq(),
                 inningsRepository.findByMatch_IdOrderByInningsNumberAsc(match.getId()).stream()
                         .map(innings -> new InningsResponse(
+                                innings.getCycleNumber(),
                                 innings.getInningsNumber(),
                                 innings.getBattingTeam(),
                                 innings.getBowlingTeam(),

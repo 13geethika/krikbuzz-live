@@ -37,7 +37,7 @@ class MatchWorkflowIntegrationTest extends MatchIntegrationTestSupport {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"participantId":"local-workflow","innings":1,"overNumber":0,
-                                 "predictedRuns":4,"wicketInOver":false}
+                                 "predictedRunBucket":0,"wicketInOver":false}
                                 """))
                 .andExpect(status().isOk());
 
@@ -48,7 +48,7 @@ class MatchWorkflowIntegrationTest extends MatchIntegrationTestSupport {
 
         mvc.perform(get("/api/matches/workflow/leaderboard"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.entries[0].points").value(15));
+                .andExpect(jsonPath("$.entries[0].points").value(10));
         mvc.perform(get("/api/matches/workflow/balls").param("limit", "2"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.balls.length()").value(2))

@@ -17,9 +17,11 @@ export default function InningsSummary({ innings }) {
       ) : (
         <ol className="innings-summary__list">
           {innings.map((entry, index) => (
-            <li className="innings-summary__item" key={entry.id ?? `${entry.battingTeam}-${index}`}>
+            <li className="innings-summary__item" key={entry.id ?? `${entry.cycleNumber ?? 1}-${entry.innings}`}>
               <div className="innings-summary__team">
-                <span className="innings-summary__number">0{index + 1}</span>
+                <span className="innings-summary__number">
+                  C{entry.cycleNumber ?? 1} · {index + 1}
+                </span>
                 <div>
                   <strong>{entry.battingTeam || `Innings ${index + 1}`}</strong>
                   <span>{entry.completed ? entry.result || 'Innings complete' : 'In progress'}</span>

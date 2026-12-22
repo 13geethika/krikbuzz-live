@@ -8,7 +8,26 @@ import java.util.Optional;
 
 public interface MatchInningsRepository extends JpaRepository<MatchInnings, Long> {
 
-    Optional<MatchInnings> findByMatch_IdAndInningsNumber(String matchId, int inningsNumber);
+    Optional<MatchInnings> findByMatch_IdAndCycleNumberAndInningsNumber(
+            String matchId,
+            int cycleNumber,
+            int inningsNumber
+    );
 
-    List<MatchInnings> findByMatch_IdOrderByInningsNumberAsc(String matchId);
+    Optional<MatchInnings> findFirstByMatch_IdAndInningsNumberOrderByCycleNumberDesc(
+            String matchId,
+            int inningsNumber
+    );
+
+    List<MatchInnings> findByMatch_IdOrderByCycleNumberAscInningsNumberAsc(String matchId);
+
+    List<MatchInnings> findByMatch_IdAndCycleNumberOrderByInningsNumberAsc(String matchId, int cycleNumber);
+
+    default Optional<MatchInnings> findByMatch_IdAndInningsNumber(String matchId, int inningsNumber) {
+        return findFirstByMatch_IdAndInningsNumberOrderByCycleNumberDesc(matchId, inningsNumber);
+    }
+
+    default List<MatchInnings> findByMatch_IdOrderByInningsNumberAsc(String matchId) {
+        return findByMatch_IdOrderByCycleNumberAscInningsNumberAsc(matchId);
+    }
 }

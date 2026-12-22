@@ -16,8 +16,8 @@ public record PredictionSubmissionRequest(
         @Min(0)
         int overNumber,
         @Min(0)
-        @Max(99)
-        int predictedRuns,
+        @Max(2)
+        int predictedRunBucket,
         boolean wicketInOver
 ) {
 }
