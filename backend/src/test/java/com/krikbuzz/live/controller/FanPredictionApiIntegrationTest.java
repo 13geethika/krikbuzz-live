@@ -42,7 +42,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
-class FanPredictionApiIntegrationTest {
+class FanPredictionApiIntegrationTest extends MatchIntegrationTestSupport {
 
     private static final String PARTICIPANT_ID = "local-phase6-user-01";
 

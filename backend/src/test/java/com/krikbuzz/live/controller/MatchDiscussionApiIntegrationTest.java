@@ -32,7 +32,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
-class MatchDiscussionApiIntegrationTest {
+class MatchDiscussionApiIntegrationTest extends MatchIntegrationTestSupport {
 
     private static final String PARTICIPANT_ID = "local-phase7-user-01";
 

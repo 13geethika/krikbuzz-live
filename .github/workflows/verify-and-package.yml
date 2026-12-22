@@ -1,0 +1,84 @@
+name: Verify and package
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0.45
+        env:
+          MYSQL_DATABASE: krikbuzz_migration_test
+          MYSQL_USER: krikbuzz_test
+          MYSQL_PASSWORD: krikbuzz_test
+          MYSQL_ROOT_PASSWORD: root
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping --host=127.0.0.1 --user=root --password=root"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21.0.13.1+2'
+          cache: maven
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.12.0
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Test and verify Flyway migrations on MySQL
+        working-directory: backend
+        run: bash ./mvnw --batch-mode --no-transfer-progress -Pmysql-it clean verify
+        env:
+          DB_URL: jdbc:mysql://127.0.0.1:3306/krikbuzz_migration_test?allowPublicKeyRetrieval=true&useSSL=false
+          DB_USERNAME: krikbuzz_test
+          DB_PASSWORD: krikbuzz_test
+
+      - name: Confirm repeatable backend artifact
+        working-directory: backend
+        run: |
+          set -eu
+          artifact=target/krikbuzz-live-api-0.1.0-SNAPSHOT.jar
+          cp "$artifact" /tmp/krikbuzz-live-api-verified.jar
+          bash ./mvnw --batch-mode --no-transfer-progress -DskipTests -DskipITs clean package
+          cmp /tmp/krikbuzz-live-api-verified.jar "$artifact"
+
+      - name: Install locked frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Lint, test and build frontend
+        working-directory: frontend
+        run: |
+          npm run lint
+          npm test
+          npm run build
+
+      - name: Upload deployment artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: krikbuzz-live-${{ github.sha }}
+          path: |
+            backend/target/krikbuzz-live-api-0.1.0-SNAPSHOT.jar
+            frontend/dist/
+          if-no-files-found: error
+          retention-days: 14

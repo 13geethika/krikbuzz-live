@@ -39,6 +39,8 @@ krikbuzz-live/
 │   ├── .env.example
 │   └── vite.config.js
 ├── backend/
+│   ├── .mvn/wrapper/            # Maven Wrapper configuration pinned with SHA-256
+│   ├── mvnw / mvnw.cmd          # Cross-platform Maven 3.9.12 entry points
 │   ├── src/main/java/com/krikbuzz/live/
 │   │   ├── config/              # Startup initialization
 │   │   ├── controller/          # Health, match, history, commentary, Ask, prediction and discussion APIs
@@ -53,6 +55,7 @@ krikbuzz-live/
 │   ├── .env.example
 │   └── pom.xml
 ├── ARCHITECTURE.md
+├── .github/workflows/           # MySQL-backed verification and artifact builds
 └── .gitignore
 ```
 
@@ -74,7 +77,7 @@ krikbuzz-live/
 - Cricket run/extras, wicket, legal-ball, over and run-rate calculations.
 - `GET /api/matches` and `GET /api/matches/{id}/balls?since=0`.
 - Frontend match scoreboard and recent deliveries fetched from the API and refreshed by REST polling.
-- Unit and H2-backed API integration tests are included; live MySQL/runtime verification is limited by the environment (see Known limitations).
+- Unit and H2-backed API integration tests are included. The dedicated MySQL migration verification is documented in Phase 8.
 
 ### Phase 2.1 — implemented
 
@@ -115,7 +118,7 @@ krikbuzz-live/
 - Answers can explain the current score, wickets, overs, required runs and required run rate. The AI prompt is restricted to the loaded match facts; responses containing unverified numeric claims use a deterministic answer instead.
 - Ask the Match reuses the backend Gemini client. If Gemini is disabled or unavailable, a deterministic answer is returned from the same persisted context.
 - The React match centre provides suggested questions, loading/error states and a session-local conversation. Conversation history is held in page state only and is not stored in the database.
-- Tests cover API behavior, known match context, missing matches, provider failures and frontend conversation state. Live Gemini and MySQL verification remain pending.
+- Tests cover API behavior, known match context, missing matches, provider failures and frontend conversation state. Live Gemini verification remains pending; MySQL migration verification is recorded in Phase 8.
 
 ### Phase 6 — Fan Predictions and Leaderboard implemented
 
@@ -135,12 +138,22 @@ krikbuzz-live/
 - `GET /api/matches/{id}/discussion?limit=20` returns newest-first bounded pages. `beforeId` pages older messages, while `afterId` recovers newer persisted messages after reconnect. The page includes `hasMore` and `nextCursor`.
 - New messages and replies are emitted as `DISCUSSION_MESSAGE` events through the existing match WebSocket only after their persistence transaction commits. The frontend merges by persisted message ID, recovers missed messages using REST and supports loading older messages.
 - A non-destructive fresh-demo workflow supports `DEMO_MATCH_ID=demo-<unique-suffix>`; on startup, previous live `demo` runs are archived without deleting their scores, innings or deliveries. The legacy `31.1/20` display came from 187 persisted legal balls exceeding a 20-over format. Such legacy records are retained and archived, and the UI labels the recorded overs rather than silently clamping or rewriting them.
-- H2 integration and frontend state tests cover API validation, replies, pagination, completed-match discussion, event payloads and deduplication. Live MySQL/Flyway and WebSocket verification remain environment-dependent.
+- H2 integration and frontend state tests cover API validation, replies, pagination, completed-match discussion, event payloads and deduplication. Flyway checksums and Hibernate schema validation have since passed against the configured local MySQL database; the GitHub Actions job additionally tests migrations against a new MySQL schema.
 
 ### Planned for later phases
 
 - User registration/login, JWT authentication and fan/admin roles.
 - Production-grade identity, moderation, rate limiting and broader community controls.
+
+### Phase 8 — Workflow verification
+
+- Added an H2-backed cross-feature test covering prediction submission, scoring, leaderboard results, match completion, discussion and Ask the Match.
+- Added a random-port HTTP/WebSocket integration test for committed discussion events.
+- Integration tests clear their shared in-memory data in dependency order before each test.
+- Added a `mysql-it` profile that runs Flyway validation and Hibernate schema validation against MySQL, and asserts the expected migrated tables and discussion foreign keys.
+- Added a Maven Wrapper pinned to Maven 3.9.12 with a checked distribution SHA-256, and set a fixed Maven output timestamp for repeatable JAR packaging.
+- Added a GitHub Actions workflow using a fresh MySQL 8.0.45 service, Java 21.0.13.1+2, Node 22.12.0 and `npm ci`. It runs backend/frontend checks, compares two backend JAR builds byte-for-byte, and uploads the executable API JAR and static frontend bundle.
+- Local verification passed: 61 backend unit/integration tests, one MySQL migration integration test against the configured database, 17 frontend tests, frontend lint/build, and a byte-identical repeat JAR build.
 
 The demo scoreboard is generated by the backend. The frontend does not contain hardcoded live score values.
 
@@ -148,8 +161,9 @@ The demo scoreboard is generated by the backend. The frontend does not contain h
 
 - Node.js 20.19+ or 22.12+ and npm (Vite 8 requirement).
 - JDK 17 or newer.
-- Maven 3.6.3 or newer.
 - MySQL 8.0+ (or a compatible MySQL server).
+
+Maven is downloaded by the project wrapper on first use; no system Maven installation is needed.
 
 Confirm versions:
 
@@ -157,8 +171,10 @@ Confirm versions:
 node --version
 npm --version
 java -version
-mvn -version
 mysql --version
+Set-Location backend
+.\mvnw.cmd --version
+Set-Location ..
 ```
 
 ## Installation instructions
@@ -201,7 +217,7 @@ $env:DB_URL = 'jdbc:mysql://localhost:3306/krikbuzz_db'
 $env:DB_USERNAME = 'krikbuzz_app'
 $env:DB_PASSWORD = 'replace-with-your-local-password'
 Set-Location backend
-mvn spring-boot:run
+.\mvnw.cmd spring-boot:run
 ```
 
 The API listens on port `8080` by default; set `SERVER_PORT` to override it. The startup runner creates the configured demo match only if it is absent. By default its ID is `demo`; previous active demo runs are archived when a different `DEMO_MATCH_ID` is configured. Flyway applies the schema migrations, then Hibernate validates the schema. The simulator begins after startup and attempts a new delivery every three seconds until the match is complete. WebSocket origins are configured with `WEBSOCKET_ALLOWED_ORIGINS`.
@@ -211,6 +227,22 @@ To start a fresh demo without deleting existing data, configure a new ID and res
 Key-event commentary and deterministic fallback are enabled by default. Ask the Match uses deterministic answers unless Gemini is enabled. Set `GEMINI_AI_ENABLED=true` and `GEMINI_API_KEY` in `backend/.env` or the backend process environment to enable Gemini for Ask the Match. Set `AI_COMMENTARY_ENABLED=true` as well if Gemini-generated commentary is wanted. Never put the key in `frontend/.env` or a `VITE_*` variable. `GEMINI_MODEL` may select another supported model. Set `COMMENTARY_GENERATION_ENABLED=false` to suspend automatic commentary generation while retaining the read API.
 
 Disable simulation for a local session by setting `SIMULATOR_ENABLED=false`. The API remains available, but there is no endpoint to manually add deliveries.
+
+## Reproducible deployment builds
+
+The backend wrapper pins Maven 3.9.12 and verifies the downloaded distribution with the SHA-256 in `backend/.mvn/wrapper/maven-wrapper.properties`. The Maven build pins its JAR plugin and normalizes archive timestamps. The frontend is installed from its lockfile with `npm ci`.
+
+Build locally from the repository root:
+
+```powershell
+Set-Location backend
+.\mvnw.cmd --batch-mode clean package
+Set-Location ..\frontend
+npm ci
+npm run build
+```
+
+The backend artifact is `backend/target/krikbuzz-live-api-0.1.0-SNAPSHOT.jar`; the static frontend bundle is in `frontend/dist/`. The `Verify and package` GitHub Actions workflow runs tests, confirms two backend JAR builds are byte-identical, and uploads both artifacts. The workflow itself has been added but has not yet run on GitHub.
 
 ## MySQL database configuration
 
@@ -339,10 +371,22 @@ Backend tests use an H2 in-memory database, disable the scheduled simulator, and
 
 ```powershell
 Set-Location backend
-mvn test
+.\mvnw.cmd test
 ```
 
-The suite covers scoring/overs/run-rate rules, demo initialization idempotence, delivery sequencing, lifecycle transitions, successful chases, ties, player rotation, bounded cursor pagination, API validation, event payloads, commentary fallback/duplicate handling and ordering, Ask the Match context/provider fallback/API validation, prediction deadlines/submission uniqueness/resolution/points/ranking, legacy demo repair, discussion posting/replies/pagination and frontend state merging. H2 tests disable the scheduled simulator and commentary listener; provider behavior is tested with a local fake and does not call Gemini.
+To validate applied migrations and Hibernate mappings on a disposable MySQL schema, create that schema and a user with migration DDL privileges, then set the backend environment variables to that database before running:
+
+```powershell
+$env:DB_URL = 'jdbc:mysql://localhost:3306/krikbuzz_migration_test?allowPublicKeyRetrieval=true&useSSL=false'
+$env:DB_USERNAME = 'krikbuzz_test'
+$env:DB_PASSWORD = 'replace-with-your-local-password'
+Set-Location backend
+.\mvnw.cmd --batch-mode -Pmysql-it clean verify
+```
+
+The profile runs the normal H2 tests and an additional MySQL test that starts Flyway, validates migration checksums, validates JPA mappings, and checks migrated tables/foreign keys. Use an isolated schema so Flyway cannot apply pending migrations to a database containing application data. In CI, a clean MySQL 8.0.45 service is provisioned for this test. The configured local database already contained V1–V5; local Flyway validation and Hibernate schema validation both passed without deleting or rewriting match data.
+
+The backend suite covers scoring/overs/run-rate rules, demo initialization idempotence, delivery sequencing, lifecycle transitions, successful chases, ties, player rotation, bounded cursor pagination, API validation, event payloads, commentary fallback/duplicate handling and ordering, Ask the Match context/provider fallback/API validation, prediction deadlines/submission uniqueness/resolution/points/ranking, legacy demo repair, discussion posting/replies/pagination and frontend state merging. H2 tests disable the scheduled simulator and commentary listener; provider behavior is tested with a local fake and does not call Gemini.
 
 For manual runtime verification, start MySQL and Spring Boot, then run the example `curl.exe` requests above. Observe the frontend connection indicator change to live updates; stop the backend WebSocket endpoint to verify automatic reconnection and REST fallback.
 
@@ -354,8 +398,9 @@ For manual runtime verification, start MySQL and Spring Boot, then run the examp
 
 ## Known limitations
 
-- Phase 7 frontend verification passed: 17 Node tests, Oxlint and the Vite production build. Backend tests could not run in this environment: `mvn test` is unavailable because Maven is not installed, and the VS Code Java runner discovered no runnable test items. An earlier Java test run passed 48 tests and failed one health-controller test because Java 25 in the runner exceeded the bundled Byte Buddy support ceiling of Java 24. Spring integration tests use H2, not MySQL.
-- Flyway V5, live MySQL/REST/WebSocket integration and Gemini provider calls still require verification against configured services before deployment.
+- Local verification passed with Java 21.0.13.1+2 and Maven 3.9.12: 61 backend unit/integration tests, one MySQL migration integration test, 17 frontend tests, lint, production build and byte-identical repeat JAR packaging. The HTTP/WebSocket test uses an embedded server on a random local port.
+- MySQL migration checksums and the mapped schema were validated against the existing local database. A fresh-schema migration run is configured in GitHub Actions but remains pending until that workflow executes. Live Gemini provider calls and production deployment have not been verified.
+- The H2 profile uses Hibernate schema creation and disables Flyway; it does not replace the dedicated MySQL migration verification.
 - The simulator currently assumes one backend instance. Sequence uniqueness is enforced by MySQL, but coordinated multi-instance scheduling/sequence allocation requires a future distributed lock or database-backed allocator.
 - The demo uses a fixed local roster and simplified outcomes; it is not a complete cricket rules engine or production match data feed.
 - WebSockets are unauthenticated and configured for local development origins. Add authentication/authorization and production origin/TLS controls before exposing the endpoint publicly.

@@ -37,7 +37,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest(properties = "app.commentary.generation.enabled=true")
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
-class CommentaryApiIntegrationTest {
+class CommentaryApiIntegrationTest extends MatchIntegrationTestSupport {
 
     @Autowired
     private MockMvc mockMvc;

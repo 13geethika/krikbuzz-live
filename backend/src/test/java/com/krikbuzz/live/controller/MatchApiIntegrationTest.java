@@ -44,7 +44,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
-class MatchApiIntegrationTest {
+class MatchApiIntegrationTest extends MatchIntegrationTestSupport {
 
     @Autowired
     private MockMvc mockMvc;

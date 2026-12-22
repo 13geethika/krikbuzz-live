@@ -2,7 +2,7 @@
 
 ## 1. Project architecture overview
 
-Krikbuzz Live is a monorepo with a React/Vite single-page client and a separately runnable Spring Boot API. The frontend uses a shared Axios client for REST snapshots/history/commentary/Ask the Match/predictions/discussion and a native WebSocket for live events; Vite proxies `/api` and `/ws` to the backend during development. The API persists match, innings, delivery, commentary, prediction and discussion data in MySQL using Spring Data JPA and Flyway migrations.
+Krikbuzz Live is a monorepo with a React/Vite single-page client and a separately runnable Spring Boot API. The frontend uses a shared Axios client for REST snapshots/history/commentary/Ask the Match/predictions/discussion and a native WebSocket for live events; Vite proxies `/api` and `/ws` to the backend during development. The API persists match, innings, delivery, commentary, prediction and discussion data in MySQL using Spring Data JPA and Flyway migrations. Maven Wrapper pins the backend build tool and a GitHub Actions workflow verifies both application builds and MySQL migrations.
 
 Phase 1 established the application shell and health endpoint. Phases 2/2.1 add the demo cricket domain, scoring, finite match lifecycle, scheduled simulation and bounded REST history. Phase 3/3.1 add transaction-committed WebSocket events and ordered REST reconnect recovery. Phase 4 adds optional Gemini commentary generation with deterministic fallback. Phase 5 adds Ask the Match, grounded in persisted match context with optional Gemini and deterministic fallback. Phase 6 adds persisted fan predictions, deterministic scoring, a match leaderboard and WebSocket result events. Phase 7 adds match-specific persistent discussion, replies, pagination and WebSocket recovery. Production identity, moderation and abuse controls remain future work.
 
@@ -256,7 +256,9 @@ V3 creates `match_commentary`, its match/delivery foreign keys, event uniqueness
 V4 creates `fan_participants`, `match_predictions` and `match_leaderboard_entries`, including per-window/participant uniqueness, match/participant foreign keys and indexes for resolution/ranking.
 V5 creates `match_discussion_messages` with required match/participant foreign keys, an optional self-reference for replies and a match/ID cursor index.
 
-Hibernate is set to `validate`, so it checks migrated schema rather than applying implicit DDL. Create `krikbuzz_db` and grant the local app user the required migration/runtime privileges before startup. Backend tests use an H2 test profile with migrations disabled and `create-drop` schema.
+Hibernate is set to `validate`, so it checks migrated schema rather than applying implicit DDL. Create `krikbuzz_db` and grant the local app user the required migration/runtime privileges before startup. Backend unit/integration tests use an H2 test profile with migrations disabled and `create-drop` schema.
+
+The `mysql-it` Maven profile runs a separate MySQL-backed migration test. Its `mysql-it` Spring profile connects to the configured `DB_URL`, runs Flyway with checksum validation, validates JPA mappings, and checks expected table and foreign-key metadata. Run it against a disposable schema because Flyway may apply any unapplied migrations. GitHub Actions provisions a fresh MySQL 8.0.45 database for this profile. Locally, versions V1–V5 were checksum-validated and Hibernate successfully validated mappings against the existing database; no historical match data was cleared or rewritten. A fresh-schema run in CI remains pending until the workflow executes.
 
 ## 10. Error-handling approach
 
@@ -330,10 +332,16 @@ When an over reaches six legal deliveries or an innings ends, resolution totals 
 - **Single-instance scheduled simulator:** intentionally simple for the local demo; it stops after a finite match lifecycle and needs coordination before horizontal scaling.
 - **Separate simulator and scoring service:** the scheduler triggers generated events; scoring remains reusable and independently testable.
 
+## 18. Reproducible build and deployment artifacts
+
+`backend/mvnw` and `backend/mvnw.cmd` use Maven Wrapper 3.3.2 scripts to provision Maven 3.9.12. The Maven distribution URL and SHA-256 are committed in `backend/.mvn/wrapper/maven-wrapper.properties`; no Maven installation or downloaded wrapper JAR is required. `project.build.outputTimestamp` normalizes archive timestamps and the Maven JAR plugin is explicitly versioned.
+
+The GitHub Actions workflow pins Java 21.0.13.1+2, Node 22.12.0 and MySQL 8.0.45. It runs `mvnw -Pmysql-it clean verify`, frontend `npm ci`/tests/lint/build, then rebuilds the backend JAR and compares the bytes. Successful runs upload the executable Spring Boot JAR and `frontend/dist/` as CI artifacts. Locally, the Maven JAR was rebuilt twice with identical SHA-256; the MySQL profile, frontend tests, lint and production build also passed. The workflow definition is committed but has not yet been executed by GitHub.
+
 ## Phase boundary
 
 Implemented: Phase 1 shell/health plus Phase 2/2.1 match, innings and delivery persistence, idempotent demo initialization and legacy-state repair, limited-overs match lifecycle, player rotation, scheduled simulation, score calculations, bounded history APIs, WebSocket events, ordered REST recovery, Phase 4 event commentary with optional Gemini/fallback/persistence, Phase 5 Ask the Match with persisted context and deterministic fallback, Phase 6 match predictions/leaderboard, and Phase 7 match discussion with persisted replies, bounded pagination, WebSocket events and REST reconnect recovery. A configurable `DEMO_MATCH_ID` archives previous live demo runs without deleting match history.
 
 Planned only: authentication/roles, production multi-instance coordination/broker, moderation and production community safeguards.
 
-Verification: Phase 7 frontend verification passed all 17 Node tests, Oxlint and the Vite production build. Backend tests could not run: Maven is unavailable, and the VS Code Java test runner discovered no runnable test items. An earlier Java run passed 48 tests but failed one health-controller test because its Java 25 runtime exceeded the bundled Byte Buddy support ceiling of Java 24. The Phase 7 H2 integration tests, Flyway V5 migration, live MySQL/REST/WebSocket behavior and external Gemini calls remain unverified.
+Phase 8 adds an H2 cross-feature workflow test, a random-port HTTP/WebSocket integration test, and a MySQL migration verification profile. Shared H2 test data is cleared in foreign-key order before each integration test. The current MySQL database passed Flyway checksum validation and Hibernate schema validation; CI is configured to exercise a fresh schema. External Gemini calls remain unverified.
