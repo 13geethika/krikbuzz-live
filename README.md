@@ -283,7 +283,7 @@ The API listens on the hosting platform's `PORT` when present, then `SERVER_PORT
 
 To start a fresh demo without deleting existing data, configure a new ID and restart the backend, for example `$env:DEMO_MATCH_ID = 'demo-run-20260601'`. IDs must be `demo` or start with `demo-` and contain only letters, digits, underscores or hyphens. The previous live demo is marked `ARCHIVED`; persisted match, innings and delivery records remain available. Use a different unique suffix for each new run.
 
-Key-event commentary and deterministic fallback are enabled by default. Ask the Match uses deterministic answers unless Gemini is enabled. Set `GEMINI_AI_ENABLED=true` and `GEMINI_API_KEY` in `backend/.env` or the backend process environment to enable Gemini for Ask the Match. Set `AI_COMMENTARY_ENABLED=true` as well if Gemini-generated commentary is wanted. Never put the key in `frontend/.env` or a `VITE_*` variable. `GEMINI_MODEL` may select another supported model. Set `COMMENTARY_GENERATION_ENABLED=false` to suspend automatic commentary generation while retaining the read API.
+Delivery commentary and deterministic fallback are enabled by default. Ask the Match uses deterministic answers unless Gemini is enabled. Set `GEMINI_AI_ENABLED=true` and `GEMINI_API_KEY` in `backend/.env` or the backend process environment to enable Gemini for Ask the Match. Set `AI_COMMENTARY_ENABLED=true` as well if Gemini-generated commentary is wanted. Never put the key in `frontend/.env` or a `VITE_*` variable. `GEMINI_MODEL` may select another supported model. Set `COMMENTARY_GENERATION_ENABLED=false` to suspend automatic commentary generation while retaining the read API.
 
 Disable simulation for a local session by setting `SIMULATOR_ENABLED=false`. The API remains available, but there is no endpoint to manually add deliveries.
 
@@ -482,6 +482,8 @@ Prediction deadlines are checked while holding the same match-row lock used by d
 Predictions use buckets 0 (0–5 runs), 1 (6–10 runs) and 2 (11+ runs). A prediction is accepted only before the target over begins and one submission is allowed per participant, match cycle, innings and over. The backend resolves a bucket from persisted delivery totals when the over has six legal balls or the innings ends: exact earns 10 points, an adjacent bucket earns 3 and otherwise earns 0. Wicket picks are retained for leaderboard tie-breaking but do not earn points. Wides/no-balls contribute their runs without consuming a legal delivery.
 
 Discussion content is trimmed and capped at 500 characters. Each message may reference a parent in the same match; the database stores parent links and participant attribution. `beforeId` and `afterId` are exclusive message-ID cursors, and page limits are 1–100. The browser shares the same persistent local demo participant ID as Fan Predictions. The demo moderation filter rejects configured abusive threat phrases with HTTP 422; a per-process, per-remote-address limiter allows five messages per 30 seconds and responds with HTTP 429. These controls can be bypassed by spoofed local IDs, may identify all users behind a proxy as one client, reset on restart and do not coordinate across instances. They are not production moderation.
+
+The prediction submission endpoint also accepts `{"innings":1,"over":0,"bucket":"6-10"}`. Over numbers are zero-based. When no participant ID is supplied, the response contains a newly generated demo participant ID. Reuse it for subsequent requests to associate predictions with that participant.
 
 ## Testing instructions
 

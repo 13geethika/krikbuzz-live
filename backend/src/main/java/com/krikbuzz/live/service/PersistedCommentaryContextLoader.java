@@ -102,6 +102,6 @@ public class PersistedCommentaryContextLoader implements CommentaryContextLoader
         if (delivery.isWicket()) {
             return CommentaryEventType.WICKET;
         }
-        return delivery.getRuns() >= 4 ? CommentaryEventType.BOUNDARY : null;
+        return delivery.getRuns() >= 4 ? CommentaryEventType.BOUNDARY : CommentaryEventType.DELIVERY;
     }
 }

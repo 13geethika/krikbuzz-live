@@ -24,6 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
 @Service
 public class FanPredictionService {
@@ -89,10 +90,13 @@ public class FanPredictionService {
         if (window.innings() != request.innings() || window.overNumber() != request.overNumber()) {
             throw new PredictionConflictException("That prediction over has started or is no longer upcoming.");
         }
+        String participantId = request.participantId() == null
+                ? "local-" + UUID.randomUUID()
+                : request.participantId();
         Optional<MatchPrediction> existing = predictionRepository
                 .findByMatch_IdAndParticipant_ParticipantIdAndCycleNumberAndInningsNumberAndOverNumber(
                         matchId,
-                        request.participantId(),
+                        participantId,
                         match.getCurrentCycle(),
                         window.innings(),
                         window.overNumber()
@@ -101,14 +105,14 @@ public class FanPredictionService {
             throw new PredictionConflictException("A prediction was already submitted for this over.");
         }
 
-        FanParticipant participant = participantService.getOrCreateLocalParticipant(request.participantId());
+        FanParticipant participant = participantService.getOrCreateLocalParticipant(participantId);
         MatchPrediction prediction = predictionRepository.save(new MatchPrediction(
                 match,
                 participant,
                 match.getCurrentCycle(),
                 window.innings(),
                 window.overNumber(),
-                request.predictedRunBucket(),
+                request.resolvedRunBucket(),
                 request.wicketInOver()
         ));
         return toResponse(prediction);

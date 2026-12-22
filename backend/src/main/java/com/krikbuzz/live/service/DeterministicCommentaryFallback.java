@@ -7,6 +7,7 @@ public class DeterministicCommentaryFallback {
 
     public String generate(CommentaryContext context) {
         return switch (context.eventType()) {
+            case DELIVERY -> deliveryText(context);
             case BOUNDARY -> context.batsman() + " scores " + context.runs()
                     + " off the bat for " + context.battingTeam() + "; the innings is "
                     + score(context) + " after " + context.overs() + " overs.";
@@ -21,6 +22,17 @@ public class DeterministicCommentaryFallback {
                     : context.result() + ".") + " " + context.battingTeam()
                     + " finish on " + score(context) + " after " + context.overs() + " overs.";
         };
+    }
+
+    private String deliveryText(CommentaryContext context) {
+        String position = context.overNumber() + "." + context.ballNumber();
+        if (context.extras() > 0) {
+            return "At " + position + ", " + context.extras() + " extras recorded ("
+                    + context.extraType() + "); " + context.battingTeam() + " are " + score(context) + ".";
+        }
+        return "At " + position + ", " + context.batsman()
+                + (context.runs() == 0 ? " plays a dot ball" : " scores " + context.runs())
+                + "; " + context.battingTeam() + " are " + score(context) + ".";
     }
 
     private String score(CommentaryContext context) {

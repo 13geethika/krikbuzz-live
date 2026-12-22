@@ -394,6 +394,25 @@ class FanPredictionApiIntegrationTest extends MatchIntegrationTestSupport {
                 .andExpect(jsonPath("$.message", containsString("match is complete")));
     }
 
+    @Test
+    void acceptsRequiredNamedBucketContractAndRejectsInvalidBuckets() throws Exception {
+        mockMvc.perform(post("/api/matches/demo/predictions")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"innings\":1,\"over\":0,\"bucket\":\"11+\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.predictedRunBucket").value(2));
+
+        mockMvc.perform(post("/api/matches/demo/predictions")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"innings\":1,\"over\":0,\"bucket\":\"unknown\"}"))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(post("/api/matches/demo/predictions")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"innings\":1,\"over\":0,\"bucket\":\"0-5\",\"predictedRunBucket\":2}"))
+                .andExpect(status().isBadRequest());
+    }
+
     private String requestJson(
             String participantId,
             int innings,

@@ -122,6 +122,29 @@ class CommentaryApiIntegrationTest extends MatchIntegrationTestSupport {
     }
 
     @Test
+    void persistsCommentaryForOrdinaryDeliveriesAndExtras() {
+        commentaryRepository.deleteAll();
+        ballDeliveryRepository.deleteAll();
+        Match match = matchRepository.findById("demo").orElseThrow();
+        match.setTotalRuns(8);
+        match.setLegalBalls(2);
+        matchRepository.saveAndFlush(match);
+
+        matchSimulationService.recordDelivery("demo", "Aarav Mehta", "Jack Morgan",
+                new DeliveryOutcome(0, 0, ExtraType.NONE, false, null));
+        matchSimulationService.recordDelivery("demo", "Aarav Mehta", "Jack Morgan",
+                new DeliveryOutcome(0, 1, ExtraType.WIDE, false, null));
+        matchSimulationService.recordDelivery("demo", "Aarav Mehta", "Jack Morgan",
+                new DeliveryOutcome(2, 0, ExtraType.NONE, false, null));
+
+        Awaitility.await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> {
+            org.junit.jupiter.api.Assertions.assertEquals(3, commentaryRepository.count());
+            org.junit.jupiter.api.Assertions.assertTrue(commentaryRepository.findAll().stream()
+                    .allMatch(item -> item.getEventType() == CommentaryEventType.DELIVERY));
+        });
+    }
+
+    @Test
     void persistsCommentaryForNewlySimulatedBoundariesAndWickets() {
         commentaryRepository.deleteAll();
         ballDeliveryRepository.deleteAll();
