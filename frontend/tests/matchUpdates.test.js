@@ -6,7 +6,7 @@ import {
   mergeCommentary,
   mergeDiscussionMessages,
   mergePredictionResults,
-} from '../src/hooks/matchUpdates.js'
+} from '../src/modules/live-score/hooks/matchUpdates.js'
 
 function createMatch(overrides = {}) {
   return {

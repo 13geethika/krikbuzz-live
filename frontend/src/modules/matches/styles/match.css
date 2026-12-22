@@ -1,0 +1,174 @@
+.matches-page,
+.match-page {
+  padding-bottom: 1rem;
+}
+
+.matches-page__groups {
+  display: grid;
+  gap: 3rem;
+  padding-bottom: 2rem;
+}
+
+.match-page__back {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin: 1.5rem 0 1rem;
+}
+
+.match-page__layout {
+  display: grid;
+  align-items: start;
+  grid-template-columns: minmax(0, 1fr) minmax(245px, 310px);
+  gap: 1.5rem;
+  margin-top: 1.5rem;
+}
+
+.match-page__primary {
+  min-width: 0;
+}
+
+.match-tab-panel {
+  min-width: 0;
+  padding-top: 1.35rem;
+}
+
+.match-tab-panel:focus {
+  outline: none;
+}
+
+.match-page__sidebar {
+  display: grid;
+  gap: 1rem;
+}
+
+.match-meta-panel {
+  padding: 1.1rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.match-meta-panel h2 {
+  margin-top: 0.45rem;
+  font-size: 1.1rem;
+}
+
+.match-meta-panel dl {
+  display: grid;
+  gap: 0.75rem;
+  margin: 1rem 0 0;
+}
+
+.match-meta-panel dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-top: 0.6rem;
+  border-top: 1px solid var(--color-border);
+  font-size: 0.73rem;
+}
+
+.match-meta-panel dt {
+  color: var(--color-muted);
+}
+
+.match-meta-panel dd {
+  max-width: 65%;
+  margin: 0;
+  color: var(--color-text-soft);
+  overflow-wrap: anywhere;
+  text-align: right;
+}
+
+.match-meta-panel__result {
+  margin-top: 1rem;
+  color: var(--color-success);
+  font-size: 0.8rem;
+}
+
+.innings-summary__list {
+  display: grid;
+  gap: 0.6rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.innings-summary__item {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.innings-summary__team {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 0.85rem;
+}
+
+.innings-summary__number {
+  color: var(--color-accent);
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
+.innings-summary__team div {
+  display: grid;
+  gap: 0.15rem;
+}
+
+.innings-summary__team strong {
+  overflow-wrap: anywhere;
+  font-size: 0.88rem;
+}
+
+.innings-summary__team span:last-child,
+.innings-summary__score span {
+  color: var(--color-muted);
+  font-size: 0.7rem;
+}
+
+.innings-summary__score {
+  display: grid;
+  flex: 0 0 auto;
+  justify-items: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.innings-summary__score strong {
+  font-size: 1.15rem;
+}
+
+@media (max-width: 850px) {
+  .match-page__layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .match-page__sidebar {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 560px) {
+  .match-page__sidebar {
+    grid-template-columns: 1fr;
+  }
+
+  .match-page__back {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .innings-summary__item {
+    padding: 0.75rem;
+  }
+}

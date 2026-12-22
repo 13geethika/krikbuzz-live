@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { buildMatchWebSocketUrl } from '../src/api/websocketUrl.js'
+import { buildMatchWebSocketUrl } from '../src/services/websocket/websocketUrl.js'
 
 test('upgrades a deployed HTTPS API origin to secure WebSockets', () => {
   assert.equal(

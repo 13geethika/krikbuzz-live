@@ -3,9 +3,9 @@ import test from 'node:test'
 import {
   fanPredictionReducer,
   initialFanPredictionState,
-} from '../src/hooks/fanPredictionState.js'
-import { getOrCreateLocalParticipantId } from '../src/hooks/predictionParticipant.js'
-import { mergePredictionResults } from '../src/hooks/matchUpdates.js'
+} from '../src/modules/predictions/hooks/fanPredictionState.js'
+import { getOrCreateLocalParticipantId } from '../src/modules/predictions/hooks/predictionParticipant.js'
+import { mergePredictionResults } from '../src/modules/live-score/hooks/matchUpdates.js'
 
 const prediction = {
   id: 11,

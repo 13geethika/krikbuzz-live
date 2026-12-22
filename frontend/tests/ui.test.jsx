@@ -1,0 +1,246 @@
+import { lazy } from 'react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import {
+  createMemoryRouter,
+  MemoryRouter,
+  RouterProvider,
+} from 'react-router-dom'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import AppErrorBoundary from '../src/app/boundaries/AppErrorBoundary.jsx'
+import LazyRoute from '../src/app/boundaries/LazyRoute.jsx'
+import SiteHeader from '../src/components/navigation/SiteHeader.jsx'
+import NotFoundPage from '../src/app/pages/NotFoundPage.jsx'
+import MatchCard from '../src/modules/matches/components/MatchCard.jsx'
+import InningsSummary from '../src/modules/matches/components/InningsSummary.jsx'
+import MatchPage from '../src/modules/matches/pages/MatchPage.jsx'
+import HomePage from '../src/modules/home/pages/HomePage.jsx'
+import RecentDeliveries from '../src/modules/live-score/components/RecentDeliveries.jsx'
+import Scoreboard from '../src/modules/live-score/components/Scoreboard.jsx'
+import useBackendHealth from '../src/hooks/useBackendHealth.js'
+import useMatchData from '../src/modules/live-score/hooks/useMatchData.js'
+
+vi.mock('../src/hooks/useBackendHealth.js', () => ({ default: vi.fn() }))
+vi.mock('../src/modules/live-score/hooks/useMatchData.js', () => ({ default: vi.fn() }))
+vi.mock('../src/modules/ask-match/components/AskMatchPanel.jsx', () => ({
+  default: () => <div>Ask panel test content</div>,
+}))
+vi.mock('../src/modules/commentary/components/CommentaryPanel.jsx', () => ({
+  default: () => <div>Commentary test content</div>,
+}))
+vi.mock('../src/modules/discussions/components/MatchDiscussionPanel.jsx', () => ({
+  default: () => <div>Discussion test content</div>,
+}))
+vi.mock('../src/modules/predictions/components/FanPredictionsPanel.jsx', () => ({
+  default: () => <div>Predictions test content</div>,
+}))
+
+const demoMatch = {
+  id: 'demo',
+  matchName: 'Harbor Hawks vs Summit Strikers',
+  team1: 'Harbor Hawks',
+  team2: 'Summit Strikers',
+  status: 'LIVE',
+  currentInnings: 2,
+  totalRuns: 80,
+  wickets: 3,
+  legalBalls: 60,
+  overs: '10.0',
+  runRate: 8,
+  oversLimit: 20,
+  targetRuns: 161,
+  result: null,
+  lastDeliverySeq: 60,
+  innings: [],
+}
+
+afterEach(() => {
+  vi.restoreAllMocks()
+})
+
+describe('shared app experience', () => {
+  it('renders responsive primary navigation with working destinations', () => {
+    render(<MemoryRouter><SiteHeader /></MemoryRouter>)
+
+    expect(screen.getByRole('link', { name: 'Krikbuzz Live home' })).toHaveAttribute('href', '/')
+    expect(screen.getByRole('link', { name: 'Dashboard' })).toHaveAttribute('href', '/')
+    expect(screen.getByRole('link', { name: 'Matches' })).toHaveAttribute('href', '/matches')
+    expect(screen.getByRole('link', { name: 'Explore matches' })).toHaveAttribute('href', '/matches')
+  })
+
+  it('renders the not-found route and returns users to the dashboard', async () => {
+    const router = createMemoryRouter(
+      [{ path: '*', element: <NotFoundPage /> }],
+      { initialEntries: ['/missing'] },
+    )
+    render(<RouterProvider router={router} />)
+
+    expect(screen.getByRole('heading', { name: /can't find that part/i })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Return to the dashboard' })).toHaveAttribute('href', '/')
+  })
+
+  it('shows the route loading fallback until its lazy page resolves', async () => {
+    let resolvePage
+    const DeferredPage = lazy(() => new Promise((resolve) => {
+      resolvePage = resolve
+    }))
+    render(
+      <MemoryRouter>
+        <LazyRoute Component={DeferredPage} />
+      </MemoryRouter>,
+    )
+
+    expect(screen.getByRole('status', { name: 'Loading page' })).toBeInTheDocument()
+    resolvePage({ default: () => <h1>Loaded match page</h1> })
+    expect(await screen.findByRole('heading', { name: 'Loaded match page' })).toBeInTheDocument()
+  })
+
+  it('catches component errors without exposing raw error details', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    function BrokenPanel() {
+      throw new Error('internal stack details')
+    }
+
+    render(<AppErrorBoundary><BrokenPanel /></AppErrorBoundary>)
+
+    expect(screen.getByRole('alert')).toHaveTextContent('This part of the match centre is unavailable')
+    expect(screen.queryByText('internal stack details')).not.toBeInTheDocument()
+  })
+})
+
+describe('real match data views', () => {
+  it('shows explicit empty and API-error states on the dashboard', () => {
+    useBackendHealth.mockReturnValue({ status: 'online', error: null, retry: vi.fn() })
+    useMatchData.mockReturnValue({
+      status: 'empty',
+      connectionStatus: 'connecting',
+      matches: [],
+      match: null,
+      retry: vi.fn(),
+      error: null,
+    })
+    const { rerender } = render(<MemoryRouter><HomePage /></MemoryRouter>)
+    expect(screen.getByText('No matches in the feed')).toBeInTheDocument()
+    expect(screen.getByText('No upcoming fixtures')).toBeInTheDocument()
+
+    useMatchData.mockReturnValue({
+      status: 'error',
+      connectionStatus: 'reconnecting',
+      matches: [],
+      match: null,
+      retry: vi.fn(),
+      error: 'The match API returned HTTP 503.',
+    })
+    rerender(<MemoryRouter><HomePage /></MemoryRouter>)
+    expect(screen.getByRole('heading', { name: 'Live scores are unavailable' })).toBeInTheDocument()
+    expect(screen.getByText('The match API returned HTTP 503.')).toBeInTheDocument()
+  })
+
+  it('renders a match card with API score, status, and a detail link', () => {
+    render(<MemoryRouter><MatchCard match={demoMatch} /></MemoryRouter>)
+
+    expect(screen.getByText('80/3')).toBeInTheDocument()
+    expect(screen.getByText('CRR 8.00')).toBeInTheDocument()
+    expect(screen.getByRole('link', {
+      name: 'Open Harbor Hawks vs Summit Strikers match centre',
+    })).toHaveAttribute('href', '/matches/demo')
+  })
+
+  it('labels overs beyond the configured limit as preserved historical data', () => {
+    render(
+      <MemoryRouter>
+        <MatchCard
+          match={{
+            ...demoMatch,
+            status: 'ARCHIVED',
+            legalBalls: 187,
+            overs: '31.1',
+          }}
+        />
+      </MemoryRouter>,
+    )
+
+    expect(screen.getByText('Historical record · 31.1 overs')).toBeInTheDocument()
+    expect(screen.getByText('31.1 overs')).toBeInTheDocument()
+  })
+
+  it('shows chase metrics and renders subsequent live score updates', () => {
+    const { rerender } = render(
+      <Scoreboard match={demoMatch} connectionStatus="connected" />,
+    )
+    expect(screen.getByText('8.10')).toBeInTheDocument()
+    expect(screen.getByText('Target')).toBeInTheDocument()
+
+    rerender(
+      <Scoreboard
+        match={{ ...demoMatch, totalRuns: 86, legalBalls: 64, overs: '10.4' }}
+        connectionStatus="connected"
+      />,
+    )
+    expect(screen.getByText((_, element) => (
+      element.tagName === 'STRONG' && element.textContent === '86/3'
+    ))).toBeInTheDocument()
+    expect(screen.getByText('Live updates connected')).toBeInTheDocument()
+  })
+
+  it('renders completed innings and the latest persisted delivery with cricket notation', () => {
+    render(
+      <>
+        <InningsSummary
+          innings={[{
+            innings: 1,
+            battingTeam: 'Harbor Hawks',
+            runs: 156,
+            wickets: 8,
+            overs: '20.0',
+            completed: true,
+          }]}
+        />
+        <RecentDeliveries
+          balls={[{
+            seq: 4,
+            overNumber: 0,
+            ballNumber: 1,
+            runs: 4,
+            extras: 0,
+            extraType: 'NONE',
+            totalRuns: 4,
+            wicket: false,
+          }]}
+        />
+      </>,
+    )
+
+    expect(screen.getByText('Innings complete')).toBeInTheDocument()
+    expect(screen.getByText('0.1')).toBeInTheDocument()
+    expect(screen.getByTitle('4 runs')).toBeInTheDocument()
+  })
+
+  it('loads the requested match route and preserves the selected tab in the URL', async () => {
+    useMatchData.mockReturnValue({
+      status: 'ready',
+      connectionStatus: 'connected',
+      matches: [demoMatch],
+      match: demoMatch,
+      balls: [],
+      commentary: [],
+      commentaryStatus: 'ready',
+      predictionEvents: [],
+      discussionEvents: [],
+      retry: vi.fn(),
+      error: null,
+    })
+    const router = createMemoryRouter(
+      [{ path: '/matches/:matchId', element: <MatchPage /> }],
+      { initialEntries: ['/matches/demo?tab=predictions'] },
+    )
+    render(<RouterProvider router={router} />)
+
+    expect(await screen.findByRole('heading', { name: demoMatch.matchName })).toBeInTheDocument()
+    const predictionsTab = screen.getByRole('tab', { name: 'Predictions' })
+    expect(predictionsTab).toHaveAttribute('aria-selected', 'true')
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Discussion' }))
+    await waitFor(() => expect(router.state.location.search).toBe('?tab=discussion'))
+    expect(screen.getByRole('tab', { name: 'Discussion' })).toHaveAttribute('aria-selected', 'true')
+  })
+})

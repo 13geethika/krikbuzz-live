@@ -1,0 +1,118 @@
+import useMatchDiscussion from '../hooks/useMatchDiscussion.js'
+
+function formatTimestamp(value) {
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? 'Time unavailable' : date.toLocaleString()
+}
+
+export default function MatchDiscussionPanel({
+  matchId,
+  connectionStatus,
+  discussionEvents = [],
+  enabled = true,
+}) {
+  const {
+    content,
+    displayedMessages,
+    error,
+    hasOlder,
+    handleSubmit,
+    loading,
+    loadingOlder,
+    loadOlder,
+    participant,
+    replyTarget,
+    retry,
+    setContent,
+    setReplyTarget,
+    submitting,
+  } = useMatchDiscussion({ matchId, connectionStatus, discussionEvents, enabled })
+
+  return (
+    <section className="match-discussion-panel" aria-labelledby="match-discussion-title">
+      <div className="ball-history-heading">
+        <h4 id="match-discussion-title">Match discussion</h4>
+        <span>{connectionStatus === 'connected' ? 'Live' : 'REST recovery active'}</span>
+      </div>
+      <p className="match-discussion-intro">
+        Playing as <strong>Local demo participant</strong>
+        {participant.id && <span> · {participant.id.slice(-6)}</span>}
+        {' '}· Messages remain open after the match ends.
+      </p>
+
+      {participant.error && <p className="match-discussion-error" role="alert">{participant.error}</p>}
+      {error && (
+        <div className="match-discussion-error" role="alert">
+          <p>{error}</p>
+          <button type="button" className="retry-button" onClick={retry}>
+            Retry
+          </button>
+        </div>
+      )}
+
+      {replyTarget && (
+        <div className="discussion-replying">
+          <span>Replying to {replyTarget.displayName}</span>
+          <button type="button" onClick={() => setReplyTarget(null)}>Cancel</button>
+        </div>
+      )}
+      <form className="discussion-composer" onSubmit={handleSubmit}>
+        <label className="visually-hidden" htmlFor={`discussion-input-${matchId}`}>Your message</label>
+        <textarea
+          id={`discussion-input-${matchId}`}
+          value={content}
+          maxLength={500}
+          rows={3}
+          placeholder="Share a thought about the match…"
+          onChange={(event) => setContent(event.target.value)}
+        />
+        <div className="discussion-composer-footer">
+          <span>{content.length}/500</span>
+          <button type="submit" disabled={!participant.id || !content.trim() || submitting}>
+            {submitting ? 'Posting…' : replyTarget ? 'Post reply' : 'Post message'}
+          </button>
+        </div>
+      </form>
+
+      {loading && displayedMessages.length === 0 && (
+        <p className="match-discussion-state" role="status">Loading discussion…</p>
+      )}
+      {!loading && displayedMessages.length === 0 && !error && (
+        <p className="match-discussion-state">No messages yet. Start the conversation.</p>
+      )}
+      {hasOlder && (
+        <button
+          className="discussion-load-older"
+          type="button"
+          onClick={loadOlder}
+          disabled={loadingOlder}
+        >
+          {loadingOlder ? 'Loading older messages…' : 'Load older messages'}
+        </button>
+      )}
+      {displayedMessages.length > 0 && (
+        <ol className="discussion-message-list" aria-label="Match discussion messages">
+          {displayedMessages.map((message) => (
+            <li className="discussion-message" key={message.id}>
+              <div className="discussion-message-meta">
+                <strong>{message.displayName}</strong>
+                <time dateTime={message.createdAt}>{formatTimestamp(message.createdAt)}</time>
+              </div>
+              {message.parentMessageId && (
+                <p className="discussion-parent">Replying to {message.parentDisplayName}</p>
+              )}
+              <p className="discussion-message-content">{message.content}</p>
+              <button
+                type="button"
+                className="discussion-reply-button"
+                onClick={() => setReplyTarget(message)}
+              >
+                Reply
+              </button>
+            </li>
+          ))}
+        </ol>
+      )}
+    </section>
+  )
+}

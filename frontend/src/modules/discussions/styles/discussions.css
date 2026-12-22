@@ -1,0 +1,116 @@
+.match-discussion-panel {
+  display: grid;
+  gap: 0.8rem;
+}
+
+.match-discussion-panel > .ball-history-heading {
+  margin-bottom: -0.55rem;
+}
+
+.match-discussion-intro {
+  margin-bottom: 0;
+}
+
+.match-discussion-intro strong {
+  color: var(--color-text-soft);
+}
+
+.discussion-replying {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.7rem;
+  padding: 0.55rem 0.7rem;
+  border-left: 2px solid var(--color-accent);
+  color: var(--color-text-soft);
+  background: var(--color-surface-raised);
+  font-size: 0.72rem;
+}
+
+.discussion-replying button,
+.discussion-reply-button {
+  padding: 0;
+  border: 0;
+  color: var(--color-accent);
+  background: transparent;
+  cursor: pointer;
+  font-size: 0.68rem;
+  font-weight: 650;
+}
+
+.match-discussion-error {
+  color: var(--color-danger);
+  font-size: 0.75rem;
+}
+
+.discussion-load-older {
+  width: 100%;
+  min-height: 36px;
+  border: 1px solid var(--color-border);
+  color: var(--color-text-soft);
+  background: var(--color-surface-raised);
+  cursor: pointer;
+  font-size: 0.72rem;
+}
+
+.discussion-load-older:hover:not(:disabled) {
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+}
+
+.discussion-message-list {
+  display: grid;
+  gap: 0.55rem;
+  max-height: 520px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.discussion-message {
+  padding: 0.8rem;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-raised);
+}
+
+.discussion-message-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.3rem 0.8rem;
+}
+
+.discussion-message-meta strong {
+  color: var(--color-text);
+  font-size: 0.76rem;
+}
+
+.discussion-message-meta time {
+  color: var(--color-muted);
+  font-size: 0.62rem;
+}
+
+.discussion-parent {
+  margin-top: 0.45rem;
+  color: var(--color-accent);
+  font-size: 0.65rem;
+}
+
+.discussion-message-content {
+  margin-top: 0.45rem;
+  color: var(--color-text-soft);
+  font-size: 0.79rem;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.discussion-reply-button {
+  margin-top: 0.55rem;
+}
+
+.match-discussion-state {
+  color: var(--color-muted);
+  font-size: 0.76rem;
+}

@@ -4,14 +4,14 @@
 
 Krikbuzz Live is a monorepo with a React/Vite single-page client and a separately runnable Spring Boot API. The frontend uses a shared Axios client for REST snapshots/history/commentary/Ask the Match/predictions/discussion and a native WebSocket for live events; Vite proxies `/api` and `/ws` to the backend during development, while production builds use configured API and WebSocket origins. The API persists match, innings, delivery, commentary, prediction and discussion data in MySQL using Spring Data JPA and Flyway migrations. Maven Wrapper pins the backend build tool and a GitHub Actions workflow verifies both application builds and MySQL migrations.
 
-Phase 1 established the application shell and health endpoint. Phases 2/2.1 add the demo cricket domain, scoring, finite match lifecycle, scheduled simulation and bounded REST history. Phase 3/3.1 add transaction-committed WebSocket events and ordered REST reconnect recovery. Phase 4 adds optional Gemini commentary generation with deterministic fallback. Phase 5 adds Ask the Match, grounded in persisted match context with optional Gemini and deterministic fallback. Phase 6 adds persisted fan predictions, deterministic scoring, a match leaderboard and WebSocket result events. Phase 7 adds match-specific persistent discussion, replies, pagination and WebSocket recovery. Production identity, moderation and abuse controls remain future work.
+Phase 1 established the application shell and health endpoint. Phases 2/2.1 add the demo cricket domain, scoring, finite match lifecycle, scheduled simulation and bounded REST history. Phase 3/3.1 add transaction-committed WebSocket events and ordered REST reconnect recovery. Phase 4 adds optional Gemini commentary generation with deterministic fallback. Phase 5 adds Ask the Match, grounded in persisted match context with optional Gemini and deterministic fallback. Phase 6 adds persisted fan predictions, deterministic scoring, a match leaderboard and WebSocket result events. Phase 7 adds match-specific persistent discussion, replies, pagination and WebSocket recovery. The frontend redesign adds feature-owned routes and components, a responsive shared design system, accessible loading/error states and lazy route boundaries without changing backend contracts. Production identity, moderation and abuse controls remain future work.
 
 ## 2. High-level architecture
 
 ```mermaid
 flowchart LR
     Browser[Browser]
-    React[React app\nRouter + landing page]
+    React[React app\nFeature router + responsive shell]
     Hooks[Health and live match hook]
     AskPanel[Ask the Match panel\nsession-local conversation]
     PredictionPanel[Fan Predictions panel\nlocal demo participant]
@@ -126,24 +126,23 @@ The production hosting layout is separate from the local Vite proxy: a static fr
 
 ## 3. Frontend architecture
 
-- `src/main.jsx` mounts the client under `BrowserRouter`; `src/App.jsx` defines routes and the shared layout.
-- `src/components/` contains the reusable header/footer, backend health status, match centre, commentary, Ask, prediction and discussion panels.
-- `src/pages/` contains route-level page components.
-- `src/api/client.js` creates the shared Axios client and base URL; `health.js` and `matches.js` hold REST functions and the WebSocket connection factory.
+- `src/main.jsx` mounts `app/App.jsx`. `src/app/router.jsx` centralizes the browser history router and feature route registrations; `src/app/layouts/AppLayout.jsx` keeps the responsive header/footer visible while route content changes.
+- Feature ownership is under `src/modules/`: `home` provides the API-backed dashboard; `matches` provides the match list, match detail and innings summaries; `live-score` owns score synchronization, the scoreboard and recent-delivery timeline; `commentary`, `ask-match`, `predictions` and `discussions` own their match-centre panels and relevant state.
+- Route-level pages are lazy-loaded through `React.lazy` and `Suspense`. `LazyRoute` provides a page loading state and error boundary; match detail also isolates each feature panel behind an error boundary. A friendly wildcard route handles 404s.
+- `src/components/ui/` contains shared badges, buttons, cards, tabs, team/status markers, page headers, skeletons and feedback states. `src/components/navigation/` and `src/components/feedback/` hold the app shell navigation and backend health display.
+- `src/services/api/client.js` creates the shared Axios client and base URL; `health.js` and `matches.js` contain REST functions. `src/services/websocket/` builds environment-aware WS/WSS URLs and creates the native match socket.
 - `VITE_API_BASE_URL` may be a same-origin `/api` path or a full HTTPS API base. `VITE_WEBSOCKET_BASE_URL` selects the backend origin; HTTPS is upgraded to WSS and explicit WSS URLs remain secure. `VITE_BACKEND_URL` is used only by the Vite development proxy.
-- `src/hooks/useBackendHealth.js` handles health loading/error/retry state.
-- `src/hooks/useMatchData.js` loads initial match/history/commentary data, applies WebSocket events by sequence, reconnects with exponential backoff and recovers missing history/commentary through REST. It forwards persisted discussion events to the panel.
+- `src/hooks/useBackendHealth.js` handles health loading/error/retry state. `src/modules/live-score/hooks/useMatchData.js` loads the requested or default match, bounded ball history and commentary, applies WebSocket events by sequence, reconnects with exponential backoff and recovers missed data through REST. It forwards persisted discussion and prediction events to their panels.
 - `MatchUpdateBuffer` applies only contiguous delivery sequences, merges score snapshots monotonically, and holds lifecycle events until their associated delivery has been reconciled.
-- `src/components/CommentaryPanel.jsx` renders newest-first commentary, event context and source with loading/empty/unavailable states.
-- `src/components/AskMatchPanel.jsx` submits suggested or typed questions to the API and holds the conversation in component state for the current page session.
-- `src/components/FanPredictionsPanel.jsx` loads the open window, the local participant's results and the leaderboard; it renders submission, loading, error and completed-match states.
-- `src/components/MatchDiscussionPanel.jsx` handles message/reply composition, newest-first rendering, older-message pagination, event deduplication and bounded REST recovery after reconnect. The initial fetch is limited to one newest page.
-- `src/hooks/predictionParticipant.js` persists a clearly labelled local demo participant ID in browser storage, shared by predictions and discussion. `fanPredictionState.js` handles loading/submission transitions; result/message merges deduplicate persisted IDs.
-- `src/hooks/askMatchState.js` keeps question, loading, answer and error transitions predictable; conversation data is not persisted.
+- `src/modules/commentary/components/CommentaryPanel.jsx` renders newest-first commentary, event context and source with loading/empty/unavailable states. `AskMatchPanel` submits suggested or typed questions and preserves its in-memory conversation while users switch match tabs.
+- `FanPredictionsPanel` loads the open window, local participant results and leaderboard. `MatchDiscussionPanel` handles message/reply composition, newest-first rendering, older-message pagination, ID deduplication and bounded REST recovery after reconnect. Inactive tab panels remain mounted so typed or session-local state is not discarded when switching tabs.
+- `src/modules/predictions/hooks/predictionParticipant.js` persists a clearly labelled local demo participant ID shared by predictions and discussion. Feature reducers handle loading/submission transitions; the live-score module's merge functions deduplicate persisted IDs.
 - REST history polling continues every three seconds while the socket is unavailable or recovery is pending; connected clients do not rely on regular polling for new scores.
-- `src/styles.css` provides the responsive design and reduced-motion behavior.
+- `src/styles/tokens.css`, `typography.css`, `global.css` and `components.css`, plus module-owned stylesheets, define the navy/charcoal surfaces, lime accent, responsive breakpoints, focus states and reduced-motion behavior. No CSS framework is required.
+- `/` displays live data and explicit empty states; `/matches` lists returned matches; `/matches/:matchId` loads the requested match. The `tab` query parameter selects scorecard, commentary, Ask the Match, predictions or discussion without inventing fields absent from the API.
+- `tests/` contains Node unit tests and Vitest/Testing Library UI tests (jsdom) for navigation, lazy fallbacks, error boundaries, empty/error states, score cards, scoreboards, live rerendering and 404 handling.
 
-Score values and delivery history displayed in the match centre are API responses; they are not hardcoded into UI state.
+Score values, match statuses, innings and delivery history displayed in the match centre are API responses; they are not hardcoded into UI state. The API does not expose venue metadata, scheduled fixtures or individual player scorecards, so the UI reports those absences instead of fabricating data. Archived records that exceed their configured overs limit are explicitly labelled as historical and displayed without modifying the persisted values.
 
 ## 4. Backend architecture and package responsibilities
 
@@ -267,7 +266,7 @@ The `prod` Spring profile keeps Hibernate in `validate` mode, enables Flyway mig
 
 ## 10. Error-handling approach
 
-API match-not-found errors are returned as structured 404 responses. Invalid path/query values return 400. The frontend displays initial loading, unavailable/error, empty, retry and success states; if REST recovery fails after a score has loaded, it retains the last score and keeps retrying history recovery. Commentary provider failures use the deterministic fallback; commentary API retrieval failures are shown as unavailable without replacing the match score. The scheduled simulator logs persistence/generation failures instead of silently reporting success.
+API match-not-found errors are returned as structured 404 responses. Invalid path/query values return 400. The frontend displays layout-matched skeletons, unavailable/error and empty states, retry controls and API-backed content. Route and feature error boundaries show a safe message and retry/home navigation without exposing a stack trace. If REST recovery fails after a score has loaded, it retains the last score and keeps retrying history recovery. Commentary provider failures use the deterministic fallback; commentary API retrieval failures are shown as unavailable without replacing the match score. The scheduled simulator logs persistence/generation failures instead of silently reporting success.
 
 Prediction conflicts (a closed window or duplicate submission) return 409; invalid participant/prediction values return 400 and missing matches return 404. The frontend retains results while loading and merges WebSocket resolutions with REST data by prediction ID.
 
@@ -333,6 +332,7 @@ When an over reaches six legal deliveries or an innings ends, resolution totals 
 - **Per-match monotonic delivery sequence:** simple polling cursor and history ordering; multi-instance sequence allocation must be coordinated in a future scaling phase.
 - **Bounded cursor pagination:** protects initial history loads from retrieving the entire match while retaining the legacy `since` query.
 - **WebSocket updates with REST recovery:** responsive live updates while retaining REST as the source for snapshots and missed history.
+- **Feature-owned frontend modules and shared visual primitives:** keeps page/panel state near its feature while centralizing routing, API/WebSocket clients, design tokens, feedback and navigation. The design intentionally does not fabricate venue or player-level statistics absent from the API.
 - **Persisted match discussion:** stable message IDs and exclusive cursors support deduplication and reconnect recovery; a bounded newest-first initial page avoids loading an unbounded conversation.
 - **Non-destructive demo reset:** selecting a new `DEMO_MATCH_ID` archives prior live demo IDs instead of deleting historical scores or deliveries. Legacy overs beyond the configured format are retained and labelled as archived history rather than clamped.
 - **Single-instance scheduled simulator:** intentionally simple for the local demo; it stops after a finite match lifecycle and needs coordination before horizontal scaling.

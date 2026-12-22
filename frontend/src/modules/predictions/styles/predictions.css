@@ -1,0 +1,194 @@
+.fan-predictions-panel {
+  display: grid;
+  gap: 1rem;
+}
+
+.fan-predictions-panel > .ball-history-heading {
+  margin-bottom: -0.65rem;
+}
+
+.fan-predictions-intro {
+  margin-bottom: 0;
+}
+
+.fan-predictions-intro strong {
+  color: var(--color-text-soft);
+}
+
+.prediction-window {
+  padding: 0.9rem;
+  border: 1px solid var(--color-border-strong);
+  border-top: 2px solid var(--color-accent);
+  background: var(--color-surface-raised);
+}
+
+.prediction-window-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.prediction-window-heading > div {
+  display: grid;
+  gap: 0.2rem;
+}
+
+.prediction-kicker {
+  color: var(--color-accent);
+  font-size: 0.6rem;
+  font-weight: 750;
+  letter-spacing: 0.1em;
+}
+
+.prediction-window-heading strong {
+  font-size: 0.86rem;
+}
+
+.prediction-window-legal-balls,
+.prediction-close-condition {
+  color: var(--color-muted);
+  font-size: 0.68rem;
+}
+
+.prediction-close-condition {
+  margin-top: 0.5rem;
+}
+
+.prediction-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.8rem;
+  margin-top: 0.9rem;
+}
+
+.prediction-form label {
+  display: grid;
+  gap: 0.35rem;
+  color: var(--color-text-soft);
+  font-size: 0.7rem;
+}
+
+.prediction-form input[type="number"] {
+  width: 115px;
+  min-height: 38px;
+  padding: 0.45rem;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  color: var(--color-text);
+  background: #0c141d;
+  font-variant-numeric: tabular-nums;
+}
+
+.prediction-form .prediction-checkbox {
+  display: flex;
+  min-height: 38px;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.prediction-form input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--color-accent);
+}
+
+.prediction-submitted {
+  margin-top: 0.85rem;
+  padding: 0.7rem;
+  border: 1px solid rgb(110 214 160 / 25%);
+  background: rgb(110 214 160 / 5%);
+  font-size: 0.76rem;
+}
+
+.prediction-submitted > p {
+  color: var(--color-text);
+}
+
+.prediction-submitted > span {
+  display: block;
+  margin-top: 0.3rem;
+  color: var(--color-muted);
+  font-size: 0.68rem;
+}
+
+.fan-predictions-state,
+.fan-predictions-error {
+  color: var(--color-muted);
+  font-size: 0.76rem;
+}
+
+.fan-predictions-error {
+  color: var(--color-danger);
+}
+
+.prediction-results,
+.prediction-leaderboard {
+  padding-top: 0.9rem;
+  border-top: 1px solid var(--color-border);
+}
+
+.prediction-results .ball-history-heading,
+.prediction-leaderboard .ball-history-heading {
+  margin-bottom: 0.6rem;
+}
+
+.prediction-result-list,
+.prediction-leaderboard-list {
+  display: grid;
+  gap: 0.4rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.prediction-result-list li,
+.prediction-leaderboard-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.65rem;
+  background: var(--color-surface-raised);
+}
+
+.prediction-result-list li > div {
+  display: grid;
+  gap: 0.1rem;
+}
+
+.prediction-result-list strong,
+.prediction-leader-name {
+  font-size: 0.75rem;
+}
+
+.prediction-result-list li > div span {
+  color: var(--color-muted);
+  font-size: 0.67rem;
+}
+
+.prediction-points,
+.prediction-leaderboard-list li > strong {
+  flex: 0 0 auto;
+  color: var(--color-accent);
+  font-size: 0.72rem;
+  font-weight: 740;
+}
+
+.prediction-rank {
+  display: grid;
+  width: 23px;
+  height: 23px;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 1px solid var(--color-border-strong);
+  color: var(--color-muted);
+  font-size: 0.65rem;
+}
+
+.prediction-leader-name {
+  min-width: 0;
+  margin-right: auto;
+  overflow-wrap: anywhere;
+}

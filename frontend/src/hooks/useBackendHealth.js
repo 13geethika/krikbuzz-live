@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import axios from 'axios'
-import { fetchHealth } from '../api/health.js'
+import { fetchHealth } from '../services/api/health.js'
 
 function getErrorMessage(error) {
   if (axios.isAxiosError(error)) {

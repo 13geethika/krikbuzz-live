@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { askMatchReducer, initialAskMatchState } from '../src/hooks/askMatchState.js'
+import { askMatchReducer, initialAskMatchState } from '../src/modules/ask-match/hooks/askMatchState.js'
 
 test('keeps a submitted question visible while the answer is loading, then records the response', () => {
   const pending = askMatchReducer(initialAskMatchState, {
