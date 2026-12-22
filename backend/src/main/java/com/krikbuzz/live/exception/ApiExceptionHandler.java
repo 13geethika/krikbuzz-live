@@ -24,6 +24,14 @@ public class ApiExceptionHandler {
         return error(HttpStatus.NOT_FOUND, exception.getMessage(), request);
     }
 
+    @ExceptionHandler(PredictionConflictException.class)
+    public ResponseEntity<ApiErrorResponse> handlePredictionConflict(
+            PredictionConflictException exception,
+            HttpServletRequest request
+    ) {
+        return error(HttpStatus.CONFLICT, exception.getMessage(), request);
+    }
+
     @ExceptionHandler({
             ConstraintViolationException.class,
             HandlerMethodValidationException.class,

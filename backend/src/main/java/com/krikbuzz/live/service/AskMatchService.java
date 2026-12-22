@@ -55,7 +55,7 @@ public class AskMatchService {
         } catch (GeminiProviderException exception) {
             logger.warn("Gemini match assistant failed for match {}: {}", matchId, exception.getMessage());
         }
-        return new AskMatchResponse(fallback.answer(context), AskMatchSource.FALLBACK);
+        return new AskMatchResponse(fallback.answer(context, question), AskMatchSource.FALLBACK);
     }
 
     private String createPrompt(String question, AskMatchContext context) {

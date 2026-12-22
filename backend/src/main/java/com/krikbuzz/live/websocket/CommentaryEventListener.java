@@ -26,7 +26,9 @@ public class CommentaryEventListener {
     @Async("commentaryTaskExecutor")
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void generateCommittedCommentary(MatchEventMessage event) {
-        if (event.type() == null || event.type() == MatchEventType.COMMENTARY) {
+        if (event.type() != MatchEventType.DELIVERY
+                && event.type() != MatchEventType.INNINGS_COMPLETED
+                && event.type() != MatchEventType.MATCH_COMPLETED) {
             return;
         }
         try {

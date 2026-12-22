@@ -25,6 +25,7 @@ public class MatchSimulationService {
     private final DemoDeliveryGenerator deliveryGenerator;
     private final DemoPlayerRotationService playerRotationService;
     private final MatchEventPublisher matchEventPublisher;
+    private final PredictionResolutionService predictionResolutionService;
 
     public MatchSimulationService(
             MatchRepository matchRepository,
@@ -33,7 +34,8 @@ public class MatchSimulationService {
             CricketScoringService scoringService,
             DemoDeliveryGenerator deliveryGenerator,
             DemoPlayerRotationService playerRotationService,
-            MatchEventPublisher matchEventPublisher
+            MatchEventPublisher matchEventPublisher,
+            PredictionResolutionService predictionResolutionService
     ) {
         this.matchRepository = matchRepository;
         this.ballDeliveryRepository = ballDeliveryRepository;
@@ -42,11 +44,12 @@ public class MatchSimulationService {
         this.deliveryGenerator = deliveryGenerator;
         this.playerRotationService = playerRotationService;
         this.matchEventPublisher = matchEventPublisher;
+        this.predictionResolutionService = predictionResolutionService;
     }
 
     @Transactional
     public synchronized Optional<BallDelivery> simulateNextDemoDelivery() {
-        Match match = findMatch(DemoMatchService.DEMO_MATCH_ID);
+        Match match = findMatchForUpdate(DemoMatchService.DEMO_MATCH_ID);
         if (match.getStatus() == MatchStatus.COMPLETED) {
             return Optional.empty();
         }
@@ -69,7 +72,7 @@ public class MatchSimulationService {
             String bowler,
             DeliveryOutcome outcome
     ) {
-        Match match = findMatch(matchId);
+        Match match = findMatchForUpdate(matchId);
         if (match.getStatus() == MatchStatus.COMPLETED) {
             throw new IllegalStateException("Cannot record a delivery for a completed match.");
         }
@@ -105,6 +108,7 @@ public class MatchSimulationService {
         ballDeliveryRepository.save(delivery);
         matchRepository.save(match);
         matchEventPublisher.publishDelivery(match, delivery);
+        boolean legalOverCompleted = delivery.isLegalDelivery() && match.getLegalBalls() % 6 == 0;
         LifecycleResult lifecycle = updateInningsAndLifecycle(match);
         matchRepository.save(match);
         if (lifecycle.completedInnings() != null) {
@@ -113,6 +117,14 @@ public class MatchSimulationService {
                 matchEventPublisher.publishMatchCompleted(match, delivery, lifecycle.completedInnings());
             }
         }
+        predictionResolutionService.resolveIfComplete(
+                match.getId(),
+                delivery.getInnings(),
+                delivery.getOverNumber(),
+                delivery.getSeq(),
+                lifecycle.completedInnings() != null,
+                legalOverCompleted
+        );
         return delivery;
     }
 
@@ -178,8 +190,8 @@ public class MatchSimulationService {
                 });
     }
 
-    private Match findMatch(String matchId) {
-        return matchRepository.findById(matchId)
+    private Match findMatchForUpdate(String matchId) {
+        return matchRepository.findByIdForUpdate(matchId)
                 .orElseThrow(() -> new MatchNotFoundException(matchId));
     }
 

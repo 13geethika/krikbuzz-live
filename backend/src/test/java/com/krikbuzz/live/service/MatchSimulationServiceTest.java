@@ -6,7 +6,9 @@ import com.krikbuzz.live.entity.Match;
 import com.krikbuzz.live.entity.MatchInnings;
 import com.krikbuzz.live.entity.MatchStatus;
 import com.krikbuzz.live.repository.BallDeliveryRepository;
+import com.krikbuzz.live.repository.MatchLeaderboardRepository;
 import com.krikbuzz.live.repository.MatchInningsRepository;
+import com.krikbuzz.live.repository.MatchPredictionRepository;
 import com.krikbuzz.live.repository.MatchRepository;
 import org.junit.jupiter.api.Test;
 
@@ -31,7 +33,7 @@ class MatchSimulationServiceTest {
         MatchRepository matchRepository = mock(MatchRepository.class);
         BallDeliveryRepository ballRepository = mock(BallDeliveryRepository.class);
         MatchInningsRepository inningsRepository = mockInningsRepository();
-        when(matchRepository.findById("demo")).thenReturn(Optional.of(match));
+        when(matchRepository.findByIdForUpdate("demo")).thenReturn(Optional.of(match));
         when(ballRepository.save(any(BallDelivery.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
         MatchSimulationService service = new MatchSimulationService(
@@ -41,7 +43,8 @@ class MatchSimulationServiceTest {
                 new CricketScoringService(),
                 new DemoDeliveryGenerator(),
                 new DemoPlayerRotationService(),
-                new MatchEventPublisher(event -> { }, new CricketScoringService())
+                new MatchEventPublisher(event -> { }, new CricketScoringService()),
+                predictionResolutionService(ballRepository)
         );
 
         BallDelivery wide = service.recordDelivery(
@@ -73,7 +76,7 @@ class MatchSimulationServiceTest {
         MatchRepository matchRepository = mock(MatchRepository.class);
         BallDeliveryRepository ballRepository = mock(BallDeliveryRepository.class);
         MatchInningsRepository inningsRepository = mockInningsRepository();
-        when(matchRepository.findById("demo")).thenReturn(Optional.of(match));
+        when(matchRepository.findByIdForUpdate("demo")).thenReturn(Optional.of(match));
         when(ballRepository.save(any(BallDelivery.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
         MatchSimulationService service = new MatchSimulationService(
@@ -83,7 +86,8 @@ class MatchSimulationServiceTest {
                 new CricketScoringService(),
                 new DemoDeliveryGenerator(),
                 new DemoPlayerRotationService(),
-                new MatchEventPublisher(event -> { }, new CricketScoringService())
+                new MatchEventPublisher(event -> { }, new CricketScoringService()),
+                predictionResolutionService(ballRepository)
         );
 
         BallDelivery nextOver = service.recordDelivery(
@@ -109,5 +113,19 @@ class MatchSimulationServiceTest {
             return innings;
         });
         return repository;
+    }
+
+    private PredictionResolutionService predictionResolutionService(BallDeliveryRepository ballRepository) {
+        when(ballRepository.findByMatch_IdAndInningsAndOverNumberOrderBySeqAsc(
+                org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.anyInt(),
+                org.mockito.ArgumentMatchers.anyInt()
+        )).thenReturn(java.util.List.of());
+        return new PredictionResolutionService(
+                ballRepository,
+                mock(MatchPredictionRepository.class),
+                mock(MatchLeaderboardRepository.class),
+                new MatchEventPublisher(event -> { }, new CricketScoringService())
+        );
     }
 }

@@ -4,5 +4,6 @@ public enum MatchEventType {
     DELIVERY,
     INNINGS_COMPLETED,
     MATCH_COMPLETED,
-    COMMENTARY
+    COMMENTARY,
+    PREDICTION_RESOLVED
 }

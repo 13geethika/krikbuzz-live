@@ -24,6 +24,22 @@ export function mergeCommentary(current = [], incoming = [], maximum = 50) {
     .slice(0, maximum)
 }
 
+export function mergePredictionResults(current = [], incoming = [], maximum = 50) {
+  const unique = new Map()
+  for (const prediction of [...current, ...incoming]) {
+    if (!prediction || !Number.isInteger(prediction.id) || !prediction.participantId) continue
+    const previous = unique.get(prediction.id)
+    if (!previous || !previous.resolved || prediction.resolved) {
+      unique.set(prediction.id, prediction)
+    }
+  }
+  return [...unique.values()]
+    .sort((left, right) => right.innings - left.innings
+      || right.overNumber - left.overNumber
+      || right.id - left.id)
+    .slice(0, maximum)
+}
+
 function mergeInnings(currentInnings = [], incomingInnings = []) {
   const inningsByNumber = new Map(currentInnings.map((innings) => [innings.innings, innings]))
   incomingInnings.forEach((incoming) => {

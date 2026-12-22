@@ -6,6 +6,7 @@ import com.krikbuzz.live.dto.InningsResponse;
 import com.krikbuzz.live.dto.MatchEventMessage;
 import com.krikbuzz.live.dto.MatchEventType;
 import com.krikbuzz.live.dto.MatchScoreUpdate;
+import com.krikbuzz.live.dto.PredictionResponse;
 import com.krikbuzz.live.entity.BallDelivery;
 import com.krikbuzz.live.entity.Match;
 import com.krikbuzz.live.entity.MatchInnings;
@@ -47,6 +48,19 @@ public class MatchEventPublisher {
                 null,
                 null,
                 commentary
+        ));
+    }
+
+    public void publishPredictionResolved(String matchId, long deliverySeq, PredictionResponse prediction) {
+        applicationEventPublisher.publishEvent(new MatchEventMessage(
+                MatchEventType.PREDICTION_RESOLVED,
+                matchId,
+                deliverySeq,
+                null,
+                null,
+                null,
+                null,
+                prediction
         ));
     }
 

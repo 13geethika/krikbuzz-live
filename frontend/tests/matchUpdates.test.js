@@ -4,6 +4,7 @@ import {
   applyMatchUpdate,
   MatchUpdateBuffer,
   mergeCommentary,
+  mergePredictionResults,
 } from '../src/hooks/matchUpdates.js'
 
 function createMatch(overrides = {}) {
@@ -263,4 +264,22 @@ test('keeps the newest representation when a REST response and socket event dupl
 
   assert.equal(merged.length, 1)
   assert.equal(merged[0].text, 'Updated commentary.')
+})
+
+test('deduplicates and orders live prediction resolution events', () => {
+  const earlier = {
+    id: 3,
+    matchId: 'demo',
+    participantId: 'local-demo-player-01',
+    innings: 1,
+    overNumber: 0,
+    resolved: true,
+    pointsAwarded: 10,
+  }
+  const later = { ...earlier, id: 4, overNumber: 1, pointsAwarded: 15 }
+
+  const merged = mergePredictionResults([earlier], [later, earlier])
+
+  assert.deepEqual(merged.map((prediction) => prediction.id), [4, 3])
+  assert.equal(merged[0].pointsAwarded, 15)
 })

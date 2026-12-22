@@ -6,7 +6,11 @@ import {
   fetchMatchCommentary,
   fetchMatches,
 } from '../api/matches.js'
-import { MatchUpdateBuffer, mergeCommentary } from './matchUpdates.js'
+import {
+  MatchUpdateBuffer,
+  mergeCommentary,
+  mergePredictionResults,
+} from './matchUpdates.js'
 
 const POLL_INTERVAL_MS = 3000
 const DISPLAYED_BALLS = 8
@@ -44,6 +48,7 @@ export default function useMatchData() {
     balls: [],
     commentary: [],
     commentaryStatus: 'loading',
+    predictionEvents: [],
     error: null,
   })
   const [retryCount, setRetryCount] = useState(0)
@@ -131,6 +136,7 @@ export default function useMatchData() {
             balls: [],
             commentary: [],
             commentaryStatus: 'ready',
+            predictionEvents: [],
             error: null,
           })
           commentaryRef.current = []
@@ -148,6 +154,7 @@ export default function useMatchData() {
             ...current,
             commentary: [],
             commentaryStatus: 'loading',
+            predictionEvents: [],
           }))
         }
 
@@ -253,6 +260,13 @@ export default function useMatchData() {
           ...current,
           commentary: commentaryRef.current,
           commentaryStatus: 'ready',
+        }))
+        return
+      }
+      if (event.type === 'PREDICTION_RESOLVED' && event.prediction) {
+        setState((current) => ({
+          ...current,
+          predictionEvents: mergePredictionResults(current.predictionEvents, [event.prediction]),
         }))
         return
       }

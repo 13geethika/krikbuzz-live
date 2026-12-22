@@ -1,5 +1,6 @@
 import CommentaryPanel from './CommentaryPanel.jsx'
 import AskMatchPanel from './AskMatchPanel.jsx'
+import FanPredictionsPanel from './FanPredictionsPanel.jsx'
 
 function describeDelivery(ball) {
   if (ball.wicket) {
@@ -23,6 +24,7 @@ export default function MatchCenter({
   balls,
   commentary = [],
   commentaryStatus = 'loading',
+  predictionEvents = [],
   error,
   onRetry,
 }) {
@@ -160,6 +162,11 @@ export default function MatchCenter({
             status={commentaryStatus}
             entries={commentary}
             onRetry={onRetry}
+          />
+          <FanPredictionsPanel
+            match={match}
+            connectionStatus={connectionStatus}
+            predictionEvents={predictionEvents}
           />
           <AskMatchPanel key={match.id} matchId={match.id} />
         </article>

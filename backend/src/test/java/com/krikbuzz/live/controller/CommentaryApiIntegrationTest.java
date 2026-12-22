@@ -15,6 +15,9 @@ import com.krikbuzz.live.repository.MatchCommentaryRepository;
 import com.krikbuzz.live.repository.MatchInningsRepository;
 import com.krikbuzz.live.repository.MatchRepository;
 import com.krikbuzz.live.service.CommentaryGenerationService;
+import com.krikbuzz.live.service.DeliveryOutcome;
+import com.krikbuzz.live.service.MatchSimulationService;
+import org.awaitility.Awaitility;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -24,11 +27,14 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.time.Duration;
+import java.util.Set;
+
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest
+@SpringBootTest(properties = "app.commentary.generation.enabled=true")
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 class CommentaryApiIntegrationTest {
@@ -50,6 +56,9 @@ class CommentaryApiIntegrationTest {
 
     @Autowired
     private CommentaryGenerationService commentaryGenerationService;
+
+    @Autowired
+    private MatchSimulationService matchSimulationService;
 
     @BeforeEach
     void setUp() {
@@ -110,6 +119,36 @@ class CommentaryApiIntegrationTest {
         org.junit.jupiter.api.Assertions.assertEquals(2, saved.getDeliverySeq());
         org.junit.jupiter.api.Assertions.assertEquals(CommentarySource.FALLBACK, saved.getSource());
         org.junit.jupiter.api.Assertions.assertTrue(saved.getCommentaryText().contains("8/0"));
+    }
+
+    @Test
+    void persistsCommentaryForNewlySimulatedBoundariesAndWickets() {
+        commentaryRepository.deleteAll();
+        ballDeliveryRepository.deleteAll();
+        Match match = matchRepository.findById("demo").orElseThrow();
+        match.setTotalRuns(8);
+        match.setLegalBalls(2);
+        matchRepository.saveAndFlush(match);
+
+        matchSimulationService.recordDelivery(
+                "demo", "Aarav Mehta", "Jack Morgan",
+                new DeliveryOutcome(4, 0, ExtraType.NONE, false, null)
+        );
+        matchSimulationService.recordDelivery(
+                "demo", "Aarav Mehta", "Jack Morgan",
+                new DeliveryOutcome(0, 0, ExtraType.NONE, true, "BOWLED")
+        );
+
+        Awaitility.await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> {
+            org.junit.jupiter.api.Assertions.assertEquals(2, commentaryRepository.count());
+            Set<CommentaryEventType> eventTypes = commentaryRepository.findAll().stream()
+                    .map(MatchCommentary::getEventType)
+                    .collect(java.util.stream.Collectors.toSet());
+            org.junit.jupiter.api.Assertions.assertEquals(
+                    Set.of(CommentaryEventType.BOUNDARY, CommentaryEventType.WICKET),
+                    eventTypes
+            );
+        });
     }
 
     private BallDelivery delivery(Match match, long seq) {

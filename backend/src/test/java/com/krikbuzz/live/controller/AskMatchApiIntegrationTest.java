@@ -92,14 +92,20 @@ class AskMatchApiIntegrationTest {
     }
 
     @Test
-    void answersFromPersistedScoreAndRecentDeliveriesWhenGeminiIsDisabled() throws Exception {
+    void answersRequiredRunRateFromPersistedScoreWhenGeminiIsDisabled() throws Exception {
         mockMvc.perform(post("/api/matches/demo/ask")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"question\":\"What is the required run rate?\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.source").value("FALLBACK"))
                 .andExpect(jsonPath("$.answer").value(org.hamcrest.Matchers.containsString("75/3")))
-                .andExpect(jsonPath("$.answer").value(org.hamcrest.Matchers.containsString("7.60")))
+                .andExpect(jsonPath("$.answer").value(org.hamcrest.Matchers.containsString("7.60")));
+
+        mockMvc.perform(post("/api/matches/demo/ask")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"question\":\"What happened in the recent deliveries?\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.source").value("FALLBACK"))
                 .andExpect(jsonPath("$.answer").value(org.hamcrest.Matchers.containsString("10.3: 4 runs")));
     }
 

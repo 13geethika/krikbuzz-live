@@ -30,6 +30,39 @@ export async function askMatch(matchId, question, signal) {
   return response.data
 }
 
+export async function fetchOpenPrediction(matchId, participantId, signal) {
+  const response = await apiClient.get(
+    `/matches/${encodeURIComponent(matchId)}/predictions/open`,
+    { params: { participantId }, signal },
+  )
+  return response.data
+}
+
+export async function submitPrediction(matchId, prediction, signal) {
+  const response = await apiClient.post(
+    `/matches/${encodeURIComponent(matchId)}/predictions`,
+    prediction,
+    { signal },
+  )
+  return response.data
+}
+
+export async function fetchPredictionResults(matchId, participantId, signal) {
+  const response = await apiClient.get(
+    `/matches/${encodeURIComponent(matchId)}/predictions/results`,
+    { params: { participantId }, signal },
+  )
+  return response.data
+}
+
+export async function fetchMatchLeaderboard(matchId, limit = 20, signal) {
+  const response = await apiClient.get(
+    `/matches/${encodeURIComponent(matchId)}/leaderboard`,
+    { params: { limit }, signal },
+  )
+  return response.data
+}
+
 export function connectToMatchUpdates(matchId) {
   const baseUrl = import.meta.env.VITE_WEBSOCKET_BASE_URL || window.location.origin
   const url = new URL(`/ws/matches/${encodeURIComponent(matchId)}`, baseUrl)

@@ -70,7 +70,8 @@ public record AskMatchContext(
                     .append(", bat runs ").append(delivery.runs())
                     .append(", extras ").append(delivery.extras())
                     .append(", total ").append(delivery.totalRuns())
-                    .append(", wicket ").append(delivery.wicket());
+                    .append(", wicket ").append(delivery.wicket())
+                    .append("; summary: ").append(delivery.summary());
         }
         return facts.toString();
     }

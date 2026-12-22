@@ -1357,6 +1357,200 @@ button:focus-visible, a:focus-visible {
   opacity: 0.55;
 }
 
+.fan-predictions-panel {
+  padding: 21px 0 25px;
+  border-top: 1px solid var(--line);
+}
+
+.fan-predictions-intro,
+.fan-predictions-state,
+.prediction-close-condition {
+  margin: 0 0 12px;
+  color: #777f74;
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.fan-predictions-intro strong {
+  color: #465e49;
+  font-weight: 600;
+}
+
+.prediction-window {
+  padding: 15px;
+  border: 1px solid #dfe1d7;
+  background: #f7f8f2;
+}
+
+.prediction-window-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+}
+
+.prediction-window-heading > div {
+  display: grid;
+  gap: 4px;
+}
+
+.prediction-kicker,
+.prediction-window-legal-balls,
+.prediction-close-condition {
+  color: #7d847a;
+  font-family: var(--mono);
+  font-size: 8px;
+}
+
+.prediction-window-heading strong {
+  color: #2f4032;
+  font-family: var(--serif);
+  font-size: 16px;
+  font-weight: 500;
+}
+
+.prediction-close-condition {
+  margin: 8px 0 12px;
+}
+
+.prediction-form {
+  display: grid;
+  grid-template-columns: minmax(100px, 0.45fr) minmax(160px, 1fr) auto;
+  align-items: end;
+  gap: 12px;
+}
+
+.prediction-form > label:first-child {
+  display: grid;
+  gap: 5px;
+  color: #526250;
+  font-size: 10px;
+}
+
+.prediction-form input[type="number"] {
+  width: 100%;
+  min-height: 35px;
+  padding: 6px 9px;
+  border: 1px solid #dfe1d7;
+  background: #fffefa;
+  color: var(--ink);
+  font: inherit;
+}
+
+.prediction-checkbox {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 35px;
+  color: #526250;
+  font-size: 10px;
+}
+
+.prediction-checkbox input {
+  accent-color: var(--green);
+}
+
+.prediction-form button {
+  min-height: 35px;
+  padding: 7px 12px;
+  border: 0;
+  border-radius: 2px;
+  background: var(--green);
+  color: #fffefa;
+  cursor: pointer;
+  font-size: 10px;
+}
+
+.prediction-form button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.prediction-submitted {
+  padding: 10px 12px;
+  border-left: 2px solid #78936d;
+  background: #fffefa;
+  color: #39433a;
+  font-size: 10px;
+}
+
+.prediction-submitted p {
+  margin: 0 0 5px;
+}
+
+.prediction-submitted span {
+  color: #777f74;
+}
+
+.prediction-results,
+.prediction-leaderboard {
+  margin-top: 16px;
+}
+
+.prediction-results .ball-history-heading,
+.prediction-leaderboard .ball-history-heading {
+  margin-bottom: 8px;
+}
+
+.prediction-results h5,
+.prediction-leaderboard h5 {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.prediction-result-list,
+.prediction-leaderboard-list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.prediction-result-list li,
+.prediction-leaderboard-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 11px;
+  background: #f7f8f2;
+  color: #39433a;
+  font-size: 10px;
+}
+
+.prediction-result-list li > div {
+  display: grid;
+  gap: 4px;
+}
+
+.prediction-result-list li span,
+.prediction-points {
+  color: #777f74;
+}
+
+.prediction-rank {
+  width: 20px;
+  color: #78936d;
+  font-family: var(--mono);
+}
+
+.prediction-leader-name {
+  flex: 1;
+}
+
+.fan-predictions-error {
+  margin: 0 0 12px;
+  color: #914c42;
+  font-size: 11px;
+}
+
+.fan-predictions-error p {
+  margin: 0;
+}
+
 .visually-hidden {
   position: absolute;
   width: 1px;
@@ -1452,6 +1646,18 @@ button:focus-visible, a:focus-visible {
 
   .match-card {
     padding: 21px 16px 0;
+  }
+
+  .prediction-window {
+    padding: 12px;
+  }
+
+  .prediction-form {
+    grid-template-columns: minmax(75px, 0.4fr) minmax(110px, 1fr);
+  }
+
+  .prediction-form button {
+    grid-column: 1 / -1;
   }
 
   .match-name {

@@ -34,6 +34,7 @@ class AskMatchServiceTest {
         assertTrue(capturedPrompt.get().contains("current score: 75/3"));
         assertTrue(capturedPrompt.get().contains("runs required: 76"));
         assertTrue(capturedPrompt.get().contains("legal balls: 60"));
+        assertTrue(capturedPrompt.get().contains("balls remaining: 60"));
         assertTrue(capturedPrompt.get().contains("10.2: 1 run"));
     }
 
@@ -53,7 +54,22 @@ class AskMatchServiceTest {
         assertTrue(response.answer().contains("75/3 after 10.0 overs"));
         assertTrue(response.answer().contains("76 runs are needed from 60 balls"));
         assertTrue(response.answer().contains("7.60 runs per over"));
-        assertTrue(response.answer().contains("7 wickets remain"));
+    }
+
+    @Test
+    void answersSupportedQuestionsPreciselyWithoutGemini() {
+        AskMatchFallback fallback = new AskMatchFallback();
+        AskMatchContext context = knownContext();
+
+        assertTrue(fallback.answer(context, "How many wickets remain?").contains("7 wickets remain"));
+        assertTrue(fallback.answer(context, "What happened in the recent deliveries?")
+                .contains("Innings 2, 10.2: 1 run"));
+        assertTrue(fallback.answer(context, "What is the score?")
+                .contains("Summit Strikers are 75/3 after 10.0 overs"));
+        assertTrue(fallback.answer(context, "How many wickets have fallen?")
+                .contains("3 wickets have fallen"));
+        assertTrue(fallback.answer(context, "Will a wicket fall in the next over?")
+                .contains("cannot predict whether a wicket will fall"));
     }
 
     private AskMatchContext knownContext() {

@@ -3,6 +3,7 @@ package com.krikbuzz.live.service;
 import com.krikbuzz.live.dto.MatchEventMessage;
 import com.krikbuzz.live.dto.CommentaryResponse;
 import com.krikbuzz.live.dto.MatchEventType;
+import com.krikbuzz.live.dto.PredictionResponse;
 import com.krikbuzz.live.entity.BallDelivery;
 import com.krikbuzz.live.entity.CommentaryEventType;
 import com.krikbuzz.live.entity.CommentarySource;
@@ -101,5 +102,35 @@ class MatchEventPublisherTest {
         assertEquals("demo", event.matchId());
         assertEquals(12, event.seq());
         assertEquals(commentary, event.commentary());
+    }
+
+    @Test
+    void publishesResolvedPredictionThroughTheMatchEventStream() {
+        List<Object> events = new ArrayList<>();
+        MatchEventPublisher publisher = new MatchEventPublisher(events::add, new CricketScoringService());
+        PredictionResponse prediction = new PredictionResponse(
+                17L,
+                "demo",
+                "local-demo-player-01",
+                "Local demo participant #er-01",
+                1,
+                0,
+                4,
+                false,
+                4,
+                false,
+                15,
+                true,
+                java.time.Instant.parse("2025-01-01T10:00:00Z"),
+                java.time.Instant.parse("2025-01-01T10:03:00Z")
+        );
+
+        publisher.publishPredictionResolved("demo", 6, prediction);
+
+        MatchEventMessage event = (MatchEventMessage) events.get(0);
+        assertEquals(MatchEventType.PREDICTION_RESOLVED, event.type());
+        assertEquals("demo", event.matchId());
+        assertEquals(6, event.seq());
+        assertEquals(prediction, event.prediction());
     }
 }

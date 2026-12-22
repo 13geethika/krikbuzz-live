@@ -39,7 +39,7 @@ class CricketScoringServiceTest {
         scoringService.applyDelivery(match, delivery(1, 0, 1, ExtraType.WIDE, false));
         scoringService.applyDelivery(match, delivery(2, 1, 1, ExtraType.NO_BALL, false));
 
-        assertEquals(5, match.getTotalRuns());
+        assertEquals(3, match.getTotalRuns());
         assertEquals(0, match.getLegalBalls());
     }
 
@@ -48,7 +48,7 @@ class CricketScoringServiceTest {
         scoringService.applyDelivery(match, delivery(1, 0, 2, ExtraType.BYE, false));
         scoringService.applyDelivery(match, delivery(2, 0, 1, ExtraType.LEG_BYE, false));
 
-        assertEquals(3, match.getLegalBalls());
+        assertEquals(2, match.getLegalBalls());
         assertEquals(3, match.getTotalRuns());
     }
 

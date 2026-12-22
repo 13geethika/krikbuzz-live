@@ -194,8 +194,16 @@ public class Match {
         return oversLimit;
     }
 
+    public void setOversLimit(int oversLimit) {
+        this.oversLimit = oversLimit;
+    }
+
     public int getInningsLimit() {
         return inningsLimit;
+    }
+
+    public void setInningsLimit(int inningsLimit) {
+        this.inningsLimit = inningsLimit;
     }
 
     public Integer getTargetRuns() {
