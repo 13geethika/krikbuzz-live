@@ -2,6 +2,7 @@ package com.krikbuzz.live.service;
 
 import com.krikbuzz.live.dto.BallResponse;
 import com.krikbuzz.live.dto.CommentaryResponse;
+import com.krikbuzz.live.dto.DiscussionMessageResponse;
 import com.krikbuzz.live.dto.InningsResponse;
 import com.krikbuzz.live.dto.MatchEventMessage;
 import com.krikbuzz.live.dto.MatchEventType;
@@ -61,6 +62,20 @@ public class MatchEventPublisher {
                 null,
                 null,
                 prediction
+        ));
+    }
+
+    public void publishDiscussionMessage(DiscussionMessageResponse message) {
+        applicationEventPublisher.publishEvent(new MatchEventMessage(
+                MatchEventType.DISCUSSION_MESSAGE,
+                message.matchId(),
+                0,
+                null,
+                null,
+                null,
+                null,
+                null,
+                message
         ));
     }
 

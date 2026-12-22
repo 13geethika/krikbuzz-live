@@ -8,6 +8,7 @@ import com.krikbuzz.live.exception.MatchNotFoundException;
 import com.krikbuzz.live.repository.BallDeliveryRepository;
 import com.krikbuzz.live.repository.MatchInningsRepository;
 import com.krikbuzz.live.repository.MatchRepository;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -26,6 +27,7 @@ public class MatchSimulationService {
     private final DemoPlayerRotationService playerRotationService;
     private final MatchEventPublisher matchEventPublisher;
     private final PredictionResolutionService predictionResolutionService;
+    private final String demoMatchId;
 
     public MatchSimulationService(
             MatchRepository matchRepository,
@@ -35,7 +37,8 @@ public class MatchSimulationService {
             DemoDeliveryGenerator deliveryGenerator,
             DemoPlayerRotationService playerRotationService,
             MatchEventPublisher matchEventPublisher,
-            PredictionResolutionService predictionResolutionService
+            PredictionResolutionService predictionResolutionService,
+            @Value("${app.demo.match-id:demo}") String demoMatchId
     ) {
         this.matchRepository = matchRepository;
         this.ballDeliveryRepository = ballDeliveryRepository;
@@ -45,12 +48,13 @@ public class MatchSimulationService {
         this.playerRotationService = playerRotationService;
         this.matchEventPublisher = matchEventPublisher;
         this.predictionResolutionService = predictionResolutionService;
+        this.demoMatchId = demoMatchId;
     }
 
     @Transactional
     public synchronized Optional<BallDelivery> simulateNextDemoDelivery() {
-        Match match = findMatchForUpdate(DemoMatchService.DEMO_MATCH_ID);
-        if (match.getStatus() == MatchStatus.COMPLETED) {
+        Match match = findMatchForUpdate(demoMatchId);
+        if (match.getStatus() != MatchStatus.LIVE) {
             return Optional.empty();
         }
 
@@ -73,8 +77,8 @@ public class MatchSimulationService {
             DeliveryOutcome outcome
     ) {
         Match match = findMatchForUpdate(matchId);
-        if (match.getStatus() == MatchStatus.COMPLETED) {
-            throw new IllegalStateException("Cannot record a delivery for a completed match.");
+        if (match.getStatus() != MatchStatus.LIVE) {
+            throw new IllegalStateException("Cannot record a delivery for a non-live match.");
         }
         ensureCurrentInnings(match);
         return persistDelivery(match, batsman, bowler, outcome);

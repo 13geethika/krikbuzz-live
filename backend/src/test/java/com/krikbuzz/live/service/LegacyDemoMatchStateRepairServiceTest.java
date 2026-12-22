@@ -46,7 +46,7 @@ class LegacyDemoMatchStateRepairServiceTest {
         when(matchRepository.save(any(Match.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         LegacyDemoMatchStateRepairService service = new LegacyDemoMatchStateRepairService(
-                matchRepository, inningsRepository
+                matchRepository, inningsRepository, DemoMatchService.DEMO_MATCH_ID
         );
 
         assertTrue(service.repairDemoMatch());
@@ -80,7 +80,7 @@ class LegacyDemoMatchStateRepairServiceTest {
         when(inningsRepository.save(any(MatchInnings.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         LegacyDemoMatchStateRepairService service = new LegacyDemoMatchStateRepairService(
-                matchRepository, inningsRepository
+                matchRepository, inningsRepository, DemoMatchService.DEMO_MATCH_ID
         );
 
         assertTrue(service.repairDemoMatch());
@@ -108,7 +108,43 @@ class LegacyDemoMatchStateRepairServiceTest {
                 .thenReturn(List.of(innings));
 
         assertFalse(new LegacyDemoMatchStateRepairService(
-                matchRepository, inningsRepository
+                matchRepository, inningsRepository, DemoMatchService.DEMO_MATCH_ID
         ).repairDemoMatch());
+    }
+
+    @Test
+    void archivesAnOverLimitLegacyScoreWithoutClampingItOrDroppingItsInnings() {
+        MatchRepository matchRepository = mock(MatchRepository.class);
+        MatchInningsRepository inningsRepository = mock(MatchInningsRepository.class);
+        Match match = new Match(
+                DemoMatchService.DEMO_MATCH_ID,
+                "Harbor Hawks vs Summit Strikers",
+                "Harbor Hawks",
+                "Summit Strikers",
+                MatchStatus.LIVE
+        );
+        match.setTotalRuns(187);
+        match.setWickets(8);
+        match.setLegalBalls(187);
+        MatchInnings innings = new MatchInnings(match, 1, match.getTeam1(), match.getTeam2(), null);
+        innings.setTotalRuns(187);
+        innings.setWickets(8);
+        innings.setLegalBalls(187);
+        when(matchRepository.findById(DemoMatchService.DEMO_MATCH_ID)).thenReturn(Optional.of(match));
+        when(inningsRepository.findByMatch_IdOrderByInningsNumberAsc(match.getId()))
+                .thenReturn(List.of(innings));
+        when(matchRepository.save(any(Match.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        LegacyDemoMatchStateRepairService service = new LegacyDemoMatchStateRepairService(
+                matchRepository, inningsRepository, DemoMatchService.DEMO_MATCH_ID
+        );
+
+        assertTrue(service.repairDemoMatch());
+        assertEquals(MatchStatus.ARCHIVED, match.getStatus());
+        assertEquals(187, match.getLegalBalls());
+        assertEquals("31.1", new CricketScoringService().formatOvers(match.getLegalBalls()));
+        assertEquals(187, innings.getLegalBalls());
+        assertTrue(innings.isCompleted());
+        verify(matchRepository).save(match);
     }
 }

@@ -2,9 +2,9 @@
 
 ## 1. Project architecture overview
 
-Krikbuzz Live is a monorepo with a React/Vite single-page client and a separately runnable Spring Boot API. The frontend uses a shared Axios client for REST snapshots/history/commentary/Ask the Match and a native WebSocket for live events; Vite proxies `/api` and `/ws` to the backend during development. The API persists match, innings, delivery and commentary data in MySQL using Spring Data JPA and Flyway migrations.
+Krikbuzz Live is a monorepo with a React/Vite single-page client and a separately runnable Spring Boot API. The frontend uses a shared Axios client for REST snapshots/history/commentary/Ask the Match/predictions/discussion and a native WebSocket for live events; Vite proxies `/api` and `/ws` to the backend during development. The API persists match, innings, delivery, commentary, prediction and discussion data in MySQL using Spring Data JPA and Flyway migrations.
 
-Phase 1 established the application shell and health endpoint. Phases 2/2.1 add the demo cricket domain, scoring, finite match lifecycle, scheduled simulation and bounded REST history. Phase 3/3.1 add transaction-committed WebSocket events and ordered REST reconnect recovery. Phase 4 adds optional Gemini commentary generation with deterministic fallback. Phase 5 adds Ask the Match, grounded in persisted match context with optional Gemini and deterministic fallback. Phase 6 adds persisted fan predictions, deterministic scoring, a match leaderboard and WebSocket result events. Authentication and fan chat remain future work.
+Phase 1 established the application shell and health endpoint. Phases 2/2.1 add the demo cricket domain, scoring, finite match lifecycle, scheduled simulation and bounded REST history. Phase 3/3.1 add transaction-committed WebSocket events and ordered REST reconnect recovery. Phase 4 adds optional Gemini commentary generation with deterministic fallback. Phase 5 adds Ask the Match, grounded in persisted match context with optional Gemini and deterministic fallback. Phase 6 adds persisted fan predictions, deterministic scoring, a match leaderboard and WebSocket result events. Phase 7 adds match-specific persistent discussion, replies, pagination and WebSocket recovery. Production identity, moderation and abuse controls remain future work.
 
 ## 2. High-level architecture
 
@@ -15,6 +15,7 @@ flowchart LR
     Hooks[Health and live match hook]
     AskPanel[Ask the Match panel\nsession-local conversation]
     PredictionPanel[Fan Predictions panel\nlocal demo participant]
+    DiscussionPanel[Match Discussion panel\nreplies and bounded history]
     Axios[Central Axios client]
     Socket[Native WebSocket client]
     Vite[Vite dev server\n/api and /ws proxies]
@@ -38,10 +39,13 @@ flowchart LR
     AskContext[PersistedAskMatchContextLoader]
     PredictionController[FanPredictionController]
     PredictionService[FanPredictionService]
+    DiscussionController[MatchDiscussionController]
+    DiscussionService[MatchDiscussionService]
     PredictionResolution[PredictionResolutionService]
     PredictionRepo[MatchPredictionRepository]
     LeaderboardRepo[MatchLeaderboardRepository]
     ParticipantRepo[FanParticipantRepository]
+    DiscussionRepo[MatchDiscussionMessageRepository]
     CommentaryRepo[MatchCommentaryRepository]
     MatchRepo[MatchRepository]
     BallRepo[BallDeliveryRepository]
@@ -51,14 +55,17 @@ flowchart LR
     Prediction[(match_predictions)]
     Participants[(fan_participants)]
     Leaderboard[(match_leaderboard_entries)]
+    Discussion[(match_discussion_messages)]
 
     Browser --> React
     React --> Hooks
     React --> AskPanel
     React --> PredictionPanel
+    React --> DiscussionPanel
     Hooks --> Axios
     AskPanel --> Axios
     PredictionPanel --> Axios
+    DiscussionPanel --> Axios
     Hooks --> Socket
     Axios --> Vite
     Socket --> Vite
@@ -68,10 +75,15 @@ flowchart LR
     API --> BallController --> HistoryService --> BallRepo
     API --> AskController --> AskService --> AskContext
     API --> PredictionController --> PredictionService
+    API --> DiscussionController --> DiscussionService
     PredictionService --> MatchRepo
     PredictionService --> PredictionRepo
     PredictionService --> LeaderboardRepo
     PredictionService --> ParticipantRepo
+    DiscussionService --> DiscussionRepo
+    DiscussionService --> ParticipantRepo
+    DiscussionService --> MatchRepo
+    DiscussionService --> EventPublisher
     AskContext --> MatchRepo
     AskContext --> BallRepo
     AskContext --> InningsRepo[MatchInningsRepository]
@@ -103,22 +115,27 @@ flowchart LR
     Prediction --> Participants
     LeaderboardRepo --> Leaderboard
     Leaderboard -->|match and participant foreign keys| Match
+    DiscussionRepo --> Discussion
+    Discussion -->|match foreign key| Match
+    Discussion --> Participants
+    Discussion -->|optional parent-message foreign key| Discussion
     Leaderboard --> Participants
 ```
 
 ## 3. Frontend architecture
 
 - `src/main.jsx` mounts the client under `BrowserRouter`; `src/App.jsx` defines routes and the shared layout.
-- `src/components/` contains the reusable header/footer, backend health status, match centre, commentary and Ask the Match panels.
+- `src/components/` contains the reusable header/footer, backend health status, match centre, commentary, Ask, prediction and discussion panels.
 - `src/pages/` contains route-level page components.
 - `src/api/client.js` creates the shared Axios client and base URL; `health.js` and `matches.js` hold REST functions and the WebSocket connection factory.
 - `src/hooks/useBackendHealth.js` handles health loading/error/retry state.
-- `src/hooks/useMatchData.js` loads initial match/history/commentary data, applies WebSocket events by sequence, reconnects with exponential backoff and recovers missing history/commentary through REST.
+- `src/hooks/useMatchData.js` loads initial match/history/commentary data, applies WebSocket events by sequence, reconnects with exponential backoff and recovers missing history/commentary through REST. It forwards persisted discussion events to the panel.
 - `MatchUpdateBuffer` applies only contiguous delivery sequences, merges score snapshots monotonically, and holds lifecycle events until their associated delivery has been reconciled.
 - `src/components/CommentaryPanel.jsx` renders newest-first commentary, event context and source with loading/empty/unavailable states.
 - `src/components/AskMatchPanel.jsx` submits suggested or typed questions to the API and holds the conversation in component state for the current page session.
 - `src/components/FanPredictionsPanel.jsx` loads the open window, the local participant's results and the leaderboard; it renders submission, loading, error and completed-match states.
-- `src/hooks/predictionParticipant.js` persists a clearly labelled local demo participant ID in browser storage. `fanPredictionState.js` handles loading/submission transitions; result merges deduplicate IDs and prevent an unresolved REST copy from replacing a resolved live event.
+- `src/components/MatchDiscussionPanel.jsx` handles message/reply composition, newest-first rendering, older-message pagination, event deduplication and bounded REST recovery after reconnect. The initial fetch is limited to one newest page.
+- `src/hooks/predictionParticipant.js` persists a clearly labelled local demo participant ID in browser storage, shared by predictions and discussion. `fanPredictionState.js` handles loading/submission transitions; result/message merges deduplicate persisted IDs.
 - `src/hooks/askMatchState.js` keeps question, loading, answer and error transitions predictable; conversation data is not persisted.
 - REST history polling continues every three seconds while the socket is unavailable or recovery is pending; connected clients do not rely on regular polling for new scores.
 - `src/styles.css` provides the responsive design and reduced-motion behavior.
@@ -154,9 +171,11 @@ Controllers delegate to services. Scoring and persistence are not performed in c
 
 `FanParticipant` is a local-demo identity keyed by a client-generated `local-...` string; its display name is labelled as a demo participant. It is not an authenticated user record. `MatchPrediction` stores the participant's runs/wicket guess for one `(match, innings, over)` window, plus actual results, resolution state and awarded points. A database unique constraint prevents more than one prediction per participant/window. `MatchLeaderboardEntry` stores points and accuracy counters per participant and match, with a unique `(match, participant)` constraint.
 
+`MatchDiscussionMessage` stores a message's match, participant, optional parent message, trimmed content and creation time. Match and participant foreign keys are required; replies refer to a parent row and the service ensures the parent belongs to the same match. The database indexes `(match_id, id)` for cursor queries and `parent_message_id` for reply lookups. The 500-character limit is enforced by request validation and the column size. Discussion rows are independent of delivery/scoring transactions and remain available after match completion.
+
 ## 6. Ball simulation flow
 
-1. `DemoMatchInitializer` calls `DemoMatchService` during application startup. It checks the exact ID `demo`; an existing match is left untouched.
+1. `DemoMatchInitializer` repairs legacy format metadata and initializes the match selected by `DEMO_MATCH_ID` (default `demo`). Setting a new unique `demo-*` ID archives previous live demo runs without deleting their match, innings or delivery records; the selected ID is created only when absent.
 2. `BallSimulatorService` schedules a tick with Spring scheduling, initially after three seconds and then with a three-second delay after each completion.
 3. `MatchSimulationService` opens a transaction and returns without generating a delivery if the match is completed. Otherwise it loads persisted batter/bowler state and asks `DemoDeliveryGenerator` for the next event.
 4. `CricketScoringService` applies runs, wickets and legal-ball counts. `DemoPlayerRotationService` updates striker/non-striker and chooses a new bowler only at over boundaries.
@@ -213,6 +232,16 @@ The Phase 1 `GET /api/health` endpoint and frontend health indicator remain in p
 
 `PredictionResolutionService` aggregates `BallDelivery.totalRuns` and wicket flags for the innings/over. It resolves after six legal deliveries or when that innings ends early; wides and no-balls contribute their stored total runs but not the legal-ball count, while byes and leg-byes count as legal. An exact runs guess awards 10 points and a correct wicket/no-wicket guess awards 5, with both awards additive. Pessimistic row locking and the persisted `resolved` flag prevent duplicate scoring. Resolved rows and leaderboard counters commit in the same transaction as the delivery. The result event is published only after that transaction commits. The demo ID is client-controlled and spoofable; this feature is not suitable for real accounts or prizes without authentication and abuse controls.
 
+### Match discussion APIs
+
+- `GET /api/matches/{id}/discussion?limit={n}` returns a newest-first page (default 20, bounded 1–100).
+- `GET /api/matches/{id}/discussion?beforeId={id}&limit={n}` returns older messages before an exclusive persisted ID cursor.
+- `GET /api/matches/{id}/discussion?afterId={id}&limit={n}` returns messages newer than the cursor in a bounded recovery sequence; the response carries `messages`, `nextCursor` and `hasMore`.
+- `POST /api/matches/{id}/discussion` posts `{ "participantId": "local-…", "content": "…" }`.
+- `POST /api/matches/{id}/discussion/{messageId}/replies` creates a reply only when its parent is part of the same match.
+
+`MatchDiscussionService` validates match/parent scope, obtains the same local demo participant record used for predictions and saves the content in a discussion-only transaction. Content is trimmed, required and limited to 500 characters. A `DISCUSSION_MESSAGE` event carries the persisted response (including message ID and parent context); the existing `@TransactionalEventListener(AFTER_COMMIT)` path ensures it is broadcast only after the insert commits. The frontend merges event and REST responses by message ID, requests `afterId` recovery after reconnect, and loads older messages on demand. Initial loading retrieves only one page rather than the full conversation. Posting remains enabled after match completion.
+
 ## 9. Database persistence and configuration
 
 The MySQL datasource uses `DB_URL`, `DB_USERNAME` and `DB_PASSWORD`. `backend/.env.example` documents the variables; the existing `spring-dotenv` integration can load a local backend `.env`, or process environment values can be exported. Credentials must not be committed or exposed through `VITE_*` values.
@@ -225,6 +254,7 @@ Flyway applies versioned schema under `src/main/resources/db/migration/`. V1 cre
 V2 adds match format/lifecycle/player state, backfills delivery sequence and existing innings score summaries, and creates `match_innings`.
 V3 creates `match_commentary`, its match/delivery foreign keys, event uniqueness constraint and latest-entry index.
 V4 creates `fan_participants`, `match_predictions` and `match_leaderboard_entries`, including per-window/participant uniqueness, match/participant foreign keys and indexes for resolution/ranking.
+V5 creates `match_discussion_messages` with required match/participant foreign keys, an optional self-reference for replies and a match/ID cursor index.
 
 Hibernate is set to `validate`, so it checks migrated schema rather than applying implicit DDL. Create `krikbuzz_db` and grant the local app user the required migration/runtime privileges before startup. Backend tests use an H2 test profile with migrations disabled and `create-drop` schema.
 
@@ -234,15 +264,18 @@ API match-not-found errors are returned as structured 404 responses. Invalid pat
 
 Prediction conflicts (a closed window or duplicate submission) return 409; invalid participant/prediction values return 400 and missing matches return 404. The frontend retains results while loading and merges WebSocket resolutions with REST data by prediction ID.
 
+Discussion returns structured 404 errors for missing matches or parent messages, and 400 for blank/overlong content, invalid IDs, invalid limits or mutually exclusive cursors. The UI shows loading, empty, unavailable/error, retry and posting states while retaining already received messages. It deduplicates persisted IDs across live events, recovery pages and initial REST results.
+
 ## 11. Security considerations
 
 - Database credentials are externalized; `.env` files and build outputs are gitignored.
 - The local Vite proxy avoids permissive development CORS configuration.
 - WebSocket connections are restricted to configured allowed origins, but the match endpoint has no authentication or authorization in this phase.
 - Gemini is called only from the backend. `GEMINI_API_KEY` must remain server-side; prompts contain only the question and verified match context needed for Ask, or verified delivery context for commentary. Requests have connect/request timeouts, Gemini invocation defaults off, and provider failures fall back without exposing provider response bodies or credentials in API responses. Ask questions are treated as untrusted input.
-- Authentication, authorization, JWT, rate limiting, production TLS/reverse-proxy settings and deployment secret management are not implemented in Phase 2.
+- Authentication, authorization, JWT, rate limiting, production TLS/reverse-proxy settings and deployment secret management remain unimplemented.
 - The unauthenticated demo endpoints are for local development and must not be exposed as a production match-management API without security controls.
 - Fan predictions use a browser-local participant ID supplied by the client; it is not an identity boundary. Do not use the leaderboard for prizes or trust-sensitive purposes until authenticated participants and abuse controls exist.
+- Discussion also uses the browser-local participant ID; users can spoof identity or post repeatedly. Authentication, moderation, rate limiting, reporting and spam prevention are not implemented. The endpoint is a local demo feature, not a production-ready public chat service.
 
 ## 12. Current simulator limitation and future coordination
 
@@ -254,7 +287,7 @@ Before horizontal scaling, coordinate demo ticks and sequence allocation with a 
 
 `MatchSimulationService` creates a delivery event inside the same transaction that stores the delivery, match state and innings state. `MatchEventPublisher` emits a delivery update and, when applicable, innings-completed and match-completed updates. `MatchEventWebSocketListener` uses `@TransactionalEventListener(AFTER_COMMIT)`, so a rollback cannot publish an event for data that was not committed.
 
-The raw WebSocket endpoint is `/ws/matches/{id}`. `MatchWebSocketHandler` maintains per-match session sets and sends JSON payloads containing event type, match ID, delivery sequence/details, updated score and completed innings details when relevant. REST remains the authoritative initial snapshot and recovery API.
+The raw WebSocket endpoint is `/ws/matches/{id}`. `MatchWebSocketHandler` maintains per-match session sets and sends JSON payloads containing event type, match ID, delivery sequence/details, updated score and completed innings details when relevant. Discussion messages use the same event path and carry a persisted message ID; the message ID, not the delivery sequence, is the deduplication key. REST remains the authoritative initial snapshot and recovery API, including `afterId` discussion recovery.
 
 The frontend ignores duplicate delivery sequence numbers, applies score/lifecycle events, reconnects with exponential backoff and requests missed deliveries using the REST cursor after reconnect. REST polling remains active while disconnected and while history recovery is pending. Multi-instance event delivery will need a broker or equivalent shared event mechanism.
 
@@ -292,13 +325,15 @@ When an over reaches six legal deliveries or an innings ends, resolution totals 
 - **Per-match monotonic delivery sequence:** simple polling cursor and history ordering; multi-instance sequence allocation must be coordinated in a future scaling phase.
 - **Bounded cursor pagination:** protects initial history loads from retrieving the entire match while retaining the legacy `since` query.
 - **WebSocket updates with REST recovery:** responsive live updates while retaining REST as the source for snapshots and missed history.
+- **Persisted match discussion:** stable message IDs and exclusive cursors support deduplication and reconnect recovery; a bounded newest-first initial page avoids loading an unbounded conversation.
+- **Non-destructive demo reset:** selecting a new `DEMO_MATCH_ID` archives prior live demo IDs instead of deleting historical scores or deliveries. Legacy overs beyond the configured format are retained and labelled as archived history rather than clamped.
 - **Single-instance scheduled simulator:** intentionally simple for the local demo; it stops after a finite match lifecycle and needs coordination before horizontal scaling.
 - **Separate simulator and scoring service:** the scheduler triggers generated events; scoring remains reusable and independently testable.
 
 ## Phase boundary
 
-Implemented: Phase 1 shell/health plus Phase 2/2.1 match, innings and delivery persistence, idempotent demo initialization and legacy-state repair, limited-overs match lifecycle, player rotation, scheduled simulation, score calculations, bounded history APIs, WebSocket events, ordered REST recovery, Phase 4 event commentary with optional Gemini/fallback/persistence, Phase 5 Ask the Match with persisted context and specific deterministic fallback, and Phase 6 match predictions, deterministic resolution/scoring, leaderboard persistence, REST APIs and WebSocket result updates.
+Implemented: Phase 1 shell/health plus Phase 2/2.1 match, innings and delivery persistence, idempotent demo initialization and legacy-state repair, limited-overs match lifecycle, player rotation, scheduled simulation, score calculations, bounded history APIs, WebSocket events, ordered REST recovery, Phase 4 event commentary with optional Gemini/fallback/persistence, Phase 5 Ask the Match with persisted context and deterministic fallback, Phase 6 match predictions/leaderboard, and Phase 7 match discussion with persisted replies, bounded pagination, WebSocket events and REST reconnect recovery. A configurable `DEMO_MATCH_ID` archives previous live demo runs without deleting match history.
 
-Planned only: authentication/roles, production multi-instance coordination/broker and fan chat.
+Planned only: authentication/roles, production multi-instance coordination/broker, moderation and production community safeguards.
 
-Verification: the full VS Code Java test run passed 48 tests and failed one existing health-controller test because the Java 25 test runner is newer than the bundled Byte Buddy version (which supports Java 24). The standalone legacy repair unit test was not discovered, and equivalent repair behavior is covered by the discovered fan-prediction integration test. Frontend's 16 tests, lint and production build passed. Maven is unavailable and shell Java is 8, so `mvn test` and a production Maven package could not be run. H2 tests do not verify the V4 Flyway migration against MySQL; live MySQL, REST/WebSocket runtime behavior and external Gemini calls remain unverified.
+Verification: Phase 7 frontend verification passed all 17 Node tests, Oxlint and the Vite production build. Backend tests could not run: Maven is unavailable, and the VS Code Java test runner discovered no runnable test items. An earlier Java run passed 48 tests but failed one health-controller test because its Java 25 runtime exceeded the bundled Byte Buddy support ceiling of Java 24. The Phase 7 H2 integration tests, Flyway V5 migration, live MySQL/REST/WebSocket behavior and external Gemini calls remain unverified.

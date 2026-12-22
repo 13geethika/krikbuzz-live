@@ -9,6 +9,7 @@ import {
 import {
   MatchUpdateBuffer,
   mergeCommentary,
+  mergeDiscussionMessages,
   mergePredictionResults,
 } from './matchUpdates.js'
 
@@ -49,6 +50,7 @@ export default function useMatchData() {
     commentary: [],
     commentaryStatus: 'loading',
     predictionEvents: [],
+    discussionEvents: [],
     error: null,
   })
   const [retryCount, setRetryCount] = useState(0)
@@ -123,7 +125,10 @@ export default function useMatchData() {
         const matches = await fetchMatches(signal)
         if (signal.aborted) return
 
-        const match = matches.find((item) => item.id === DEMO_MATCH_ID) ?? matches[0] ?? null
+        const match = matches.find((item) => item.status === 'LIVE')
+          ?? matches.find((item) => item.id === DEMO_MATCH_ID)
+          ?? matches[0]
+          ?? null
         if (!match) {
           matchIdRef.current = null
           syncRef.current = new MatchUpdateBuffer()
@@ -137,6 +142,7 @@ export default function useMatchData() {
             commentary: [],
             commentaryStatus: 'ready',
             predictionEvents: [],
+            discussionEvents: [],
             error: null,
           })
           commentaryRef.current = []
@@ -155,6 +161,7 @@ export default function useMatchData() {
             commentary: [],
             commentaryStatus: 'loading',
             predictionEvents: [],
+            discussionEvents: [],
           }))
         }
 
@@ -267,6 +274,16 @@ export default function useMatchData() {
         setState((current) => ({
           ...current,
           predictionEvents: mergePredictionResults(current.predictionEvents, [event.prediction]),
+        }))
+        return
+      }
+      if (event.type === 'DISCUSSION_MESSAGE' && event.discussionMessage) {
+        setState((current) => ({
+          ...current,
+          discussionEvents: mergeDiscussionMessages(
+            current.discussionEvents,
+            [event.discussionMessage],
+          ),
         }))
         return
       }

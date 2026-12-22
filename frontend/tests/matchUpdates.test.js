@@ -4,6 +4,7 @@ import {
   applyMatchUpdate,
   MatchUpdateBuffer,
   mergeCommentary,
+  mergeDiscussionMessages,
   mergePredictionResults,
 } from '../src/hooks/matchUpdates.js'
 
@@ -282,4 +283,19 @@ test('deduplicates and orders live prediction resolution events', () => {
 
   assert.deepEqual(merged.map((prediction) => prediction.id), [4, 3])
   assert.equal(merged[0].pointsAwarded, 15)
+})
+
+test('deduplicates live discussion messages and keeps newest IDs first', () => {
+  const first = {
+    id: 8,
+    matchId: 'demo',
+    participantId: 'local-demo-player-01',
+    content: 'First message.',
+  }
+  const second = { ...first, id: 9, content: 'A newer reply.' }
+
+  const merged = mergeDiscussionMessages([first], [second, first])
+
+  assert.deepEqual(merged.map((message) => message.id), [9, 8])
+  assert.equal(merged.length, 2)
 })

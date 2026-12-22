@@ -1,6 +1,7 @@
 import CommentaryPanel from './CommentaryPanel.jsx'
 import AskMatchPanel from './AskMatchPanel.jsx'
 import FanPredictionsPanel from './FanPredictionsPanel.jsx'
+import MatchDiscussionPanel from './MatchDiscussionPanel.jsx'
 
 function describeDelivery(ball) {
   if (ball.wicket) {
@@ -25,6 +26,7 @@ export default function MatchCenter({
   commentary = [],
   commentaryStatus = 'loading',
   predictionEvents = [],
+  discussionEvents = [],
   error,
   onRetry,
 }) {
@@ -100,7 +102,7 @@ export default function MatchCenter({
       {match && (
         <article className="match-card">
           <div className="match-card-topline">
-            <span className={`live-indicator ${match.status === 'COMPLETED' ? 'live-indicator--completed' : ''}`}>
+            <span className={`live-indicator ${match.status !== 'LIVE' ? 'live-indicator--completed' : ''}`}>
               <span /> {match.status}
             </span>
             <span className="match-innings">INNINGS {match.currentInnings}</span>
@@ -123,7 +125,11 @@ export default function MatchCenter({
             <div className="match-score">
               <p className="score-label">{battingTeam} · Innings {match.currentInnings}</p>
               <p className="score-value">{match.totalRuns}<span>/{match.wickets}</span></p>
-              <p className="score-overs">{match.overs} / {match.oversLimit} overs</p>
+              <p className="score-overs">
+                {match.status === 'ARCHIVED' && match.legalBalls > match.oversLimit * 6
+                  ? `Legacy record · ${match.overs} overs recorded (format: ${match.oversLimit})`
+                  : `${match.overs} / ${match.oversLimit} overs`}
+              </p>
               {match.targetRuns && match.status !== 'COMPLETED' && (
                 <p className="score-overs">Target {match.targetRuns}</p>
               )}
@@ -169,6 +175,12 @@ export default function MatchCenter({
             predictionEvents={predictionEvents}
           />
           <AskMatchPanel key={match.id} matchId={match.id} />
+          <MatchDiscussionPanel
+            key={match.id}
+            matchId={match.id}
+            connectionStatus={connectionStatus}
+            discussionEvents={discussionEvents}
+          />
         </article>
       )}
     </section>

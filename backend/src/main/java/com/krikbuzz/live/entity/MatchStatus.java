@@ -2,5 +2,6 @@ package com.krikbuzz.live.entity;
 
 public enum MatchStatus {
     LIVE,
-    COMPLETED
+    COMPLETED,
+    ARCHIVED
 }

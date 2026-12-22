@@ -22,7 +22,8 @@ public class DemoMatchInitializer implements ApplicationRunner {
 
     @Override
     public void run(ApplicationArguments args) {
+        stateRepairService.repairDemoMatch(DemoMatchService.DEMO_MATCH_ID);
         demoMatchService.initializeDemoMatch();
-        stateRepairService.repairDemoMatch();
+        stateRepairService.repairDemoMatch(demoMatchService.getDemoMatchId());
     }
 }

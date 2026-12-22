@@ -44,7 +44,8 @@ class MatchSimulationServiceTest {
                 new DemoDeliveryGenerator(),
                 new DemoPlayerRotationService(),
                 new MatchEventPublisher(event -> { }, new CricketScoringService()),
-                predictionResolutionService(ballRepository)
+                predictionResolutionService(ballRepository),
+                DemoMatchService.DEMO_MATCH_ID
         );
 
         BallDelivery wide = service.recordDelivery(
@@ -87,7 +88,8 @@ class MatchSimulationServiceTest {
                 new DemoDeliveryGenerator(),
                 new DemoPlayerRotationService(),
                 new MatchEventPublisher(event -> { }, new CricketScoringService()),
-                predictionResolutionService(ballRepository)
+                predictionResolutionService(ballRepository),
+                DemoMatchService.DEMO_MATCH_ID
         );
 
         BallDelivery nextOver = service.recordDelivery(

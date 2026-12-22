@@ -14,7 +14,6 @@ import com.krikbuzz.live.entity.MatchStatus;
 import com.krikbuzz.live.exception.MatchNotFoundException;
 import com.krikbuzz.live.exception.PredictionConflictException;
 import com.krikbuzz.live.repository.BallDeliveryRepository;
-import com.krikbuzz.live.repository.FanParticipantRepository;
 import com.krikbuzz.live.repository.MatchLeaderboardRepository;
 import com.krikbuzz.live.repository.MatchPredictionRepository;
 import com.krikbuzz.live.repository.MatchRepository;
@@ -31,20 +30,20 @@ public class FanPredictionService {
 
     private final MatchRepository matchRepository;
     private final BallDeliveryRepository deliveryRepository;
-    private final FanParticipantRepository participantRepository;
+    private final FanParticipantService participantService;
     private final MatchPredictionRepository predictionRepository;
     private final MatchLeaderboardRepository leaderboardRepository;
 
     public FanPredictionService(
             MatchRepository matchRepository,
             BallDeliveryRepository deliveryRepository,
-            FanParticipantRepository participantRepository,
+            FanParticipantService participantService,
             MatchPredictionRepository predictionRepository,
             MatchLeaderboardRepository leaderboardRepository
     ) {
         this.matchRepository = matchRepository;
         this.deliveryRepository = deliveryRepository;
-        this.participantRepository = participantRepository;
+        this.participantService = participantService;
         this.predictionRepository = predictionRepository;
         this.leaderboardRepository = leaderboardRepository;
     }
@@ -100,11 +99,7 @@ public class FanPredictionService {
             throw new PredictionConflictException("A prediction was already submitted for this over.");
         }
 
-        FanParticipant participant = participantRepository.findById(request.participantId())
-                .orElseGet(() -> participantRepository.save(new FanParticipant(
-                        request.participantId(),
-                        localDisplayName(request.participantId())
-                )));
+        FanParticipant participant = participantService.getOrCreateLocalParticipant(request.participantId());
         MatchPrediction prediction = predictionRepository.save(new MatchPrediction(
                 match,
                 participant,
@@ -192,6 +187,9 @@ public class FanPredictionService {
         if (match.getStatus() == MatchStatus.COMPLETED) {
             return "Predictions are closed because the match is complete.";
         }
+        if (match.getStatus() == MatchStatus.ARCHIVED) {
+            return "Predictions are closed because this demo match was archived.";
+        }
         if (match.getCurrentInnings() < 1 || match.getCurrentInnings() > match.getInningsLimit()) {
             return "Predictions are unavailable while the innings state is being repaired.";
         }
@@ -220,11 +218,6 @@ public class FanPredictionService {
                 prediction.getCreatedAt(),
                 prediction.getResolvedAt()
         );
-    }
-
-    private String localDisplayName(String participantId) {
-        String suffix = participantId.substring(Math.max(0, participantId.length() - 6));
-        return "Local demo participant #" + suffix;
     }
 
     private record PredictionWindow(int innings, int overNumber) {

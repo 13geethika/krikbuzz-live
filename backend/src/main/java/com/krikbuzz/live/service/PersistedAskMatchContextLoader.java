@@ -103,7 +103,7 @@ public class PersistedAskMatchContextLoader implements AskMatchContextLoader {
     }
 
     private BigDecimal calculateRequiredRunRate(Match match, Integer runsRequired, int ballsRemaining) {
-        if (match.getStatus() == MatchStatus.COMPLETED || runsRequired == null) {
+        if (match.getStatus() != MatchStatus.LIVE || runsRequired == null) {
             return null;
         }
         if (runsRequired == 0) {

@@ -63,6 +63,32 @@ export async function fetchMatchLeaderboard(matchId, limit = 20, signal) {
   return response.data
 }
 
+export async function fetchMatchDiscussion(matchId, params = {}, signal) {
+  const response = await apiClient.get(
+    `/matches/${encodeURIComponent(matchId)}/discussion`,
+    { params: { limit: 20, ...params }, signal },
+  )
+  return response.data
+}
+
+export async function postMatchDiscussionMessage(matchId, message, signal) {
+  const response = await apiClient.post(
+    `/matches/${encodeURIComponent(matchId)}/discussion`,
+    message,
+    { signal },
+  )
+  return response.data
+}
+
+export async function replyToMatchDiscussionMessage(matchId, messageId, message, signal) {
+  const response = await apiClient.post(
+    `/matches/${encodeURIComponent(matchId)}/discussion/${messageId}/replies`,
+    message,
+    { signal },
+  )
+  return response.data
+}
+
 export function connectToMatchUpdates(matchId) {
   const baseUrl = import.meta.env.VITE_WEBSOCKET_BASE_URL || window.location.origin
   const url = new URL(`/ws/matches/${encodeURIComponent(matchId)}`, baseUrl)

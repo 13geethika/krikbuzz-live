@@ -32,6 +32,22 @@ public class ApiExceptionHandler {
         return error(HttpStatus.CONFLICT, exception.getMessage(), request);
     }
 
+    @ExceptionHandler(DiscussionMessageNotFoundException.class)
+    public ResponseEntity<ApiErrorResponse> handleDiscussionMessageNotFound(
+            DiscussionMessageNotFoundException exception,
+            HttpServletRequest request
+    ) {
+        return error(HttpStatus.NOT_FOUND, exception.getMessage(), request);
+    }
+
+    @ExceptionHandler(InvalidDiscussionQueryException.class)
+    public ResponseEntity<ApiErrorResponse> handleInvalidDiscussionQuery(
+            InvalidDiscussionQueryException exception,
+            HttpServletRequest request
+    ) {
+        return error(HttpStatus.BAD_REQUEST, exception.getMessage(), request);
+    }
+
     @ExceptionHandler({
             ConstraintViolationException.class,
             HandlerMethodValidationException.class,

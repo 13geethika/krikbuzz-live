@@ -14,6 +14,7 @@ import com.krikbuzz.live.repository.MatchLeaderboardRepository;
 import com.krikbuzz.live.repository.MatchPredictionRepository;
 import com.krikbuzz.live.repository.MatchRepository;
 import com.krikbuzz.live.service.DeliveryOutcome;
+import com.krikbuzz.live.service.DemoMatchService;
 import com.krikbuzz.live.service.MatchSimulationService;
 import com.krikbuzz.live.service.LegacyDemoMatchStateRepairService;
 import com.krikbuzz.live.service.PredictionResolutionService;
@@ -272,7 +273,7 @@ class FanPredictionApiIntegrationTest {
                 .thenAnswer(invocation -> invocation.getArgument(0));
 
         LegacyDemoMatchStateRepairService repairService = new LegacyDemoMatchStateRepairService(
-                legacyMatchRepository, legacyInningsRepository
+                legacyMatchRepository, legacyInningsRepository, DemoMatchService.DEMO_MATCH_ID
         );
 
         org.junit.jupiter.api.Assertions.assertTrue(repairService.repairDemoMatch());
@@ -307,7 +308,7 @@ class FanPredictionApiIntegrationTest {
                 .thenAnswer(invocation -> invocation.getArgument(0));
 
         LegacyDemoMatchStateRepairService repairService = new LegacyDemoMatchStateRepairService(
-                legacyMatchRepository, legacyInningsRepository
+                legacyMatchRepository, legacyInningsRepository, DemoMatchService.DEMO_MATCH_ID
         );
 
         org.junit.jupiter.api.Assertions.assertTrue(repairService.repairDemoMatch());

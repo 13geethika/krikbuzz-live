@@ -40,6 +40,17 @@ export function mergePredictionResults(current = [], incoming = [], maximum = 50
     .slice(0, maximum)
 }
 
+export function mergeDiscussionMessages(current = [], incoming = [], maximum = 100) {
+  const unique = new Map()
+  for (const message of [...current, ...incoming]) {
+    if (!message || !Number.isSafeInteger(message.id) || !message.matchId) continue
+    unique.set(message.id, message)
+  }
+  return [...unique.values()]
+    .sort((left, right) => right.id - left.id)
+    .slice(0, maximum)
+}
+
 function mergeInnings(currentInnings = [], incomingInnings = []) {
   const inningsByNumber = new Map(currentInnings.map((innings) => [innings.innings, innings]))
   incomingInnings.forEach((incoming) => {

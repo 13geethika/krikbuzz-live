@@ -109,7 +109,7 @@ export default function FanPredictionsPanel({
     prediction.innings === predictionWindow?.innings
     && prediction.overNumber === predictionWindow?.overNumber
   ))
-  const completed = match.status === 'COMPLETED'
+  const completed = match.status !== 'LIVE'
 
   const handleSubmit = async (event) => {
     event.preventDefault()
@@ -209,7 +209,9 @@ export default function FanPredictionsPanel({
       {!state.loading && (!predictionWindow?.open || completed) && (
         <p className="fan-predictions-state" role="status">
           {completed
-            ? 'The match is complete. No new predictions can be submitted.'
+            ? match.status === 'ARCHIVED'
+              ? 'This demo match is archived. No new predictions can be submitted.'
+              : 'The match is complete. No new predictions can be submitted.'
             : predictionWindow?.message ?? 'There is no open prediction window.'}
         </p>
       )}

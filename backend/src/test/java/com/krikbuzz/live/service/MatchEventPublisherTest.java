@@ -2,6 +2,7 @@ package com.krikbuzz.live.service;
 
 import com.krikbuzz.live.dto.MatchEventMessage;
 import com.krikbuzz.live.dto.CommentaryResponse;
+import com.krikbuzz.live.dto.DiscussionMessageResponse;
 import com.krikbuzz.live.dto.MatchEventType;
 import com.krikbuzz.live.dto.PredictionResponse;
 import com.krikbuzz.live.entity.BallDelivery;
@@ -132,5 +133,28 @@ class MatchEventPublisherTest {
         assertEquals("demo", event.matchId());
         assertEquals(6, event.seq());
         assertEquals(prediction, event.prediction());
+    }
+
+    @Test
+    void publishesPersistedDiscussionMessageThroughTheMatchEventStream() {
+        List<Object> events = new ArrayList<>();
+        MatchEventPublisher publisher = new MatchEventPublisher(events::add, new CricketScoringService());
+        DiscussionMessageResponse message = new DiscussionMessageResponse(
+                41,
+                "demo",
+                "local-demo-player-01",
+                "Local demo participant #er-01",
+                "Great shot!",
+                null,
+                null,
+                java.time.Instant.parse("2025-01-01T10:00:00Z")
+        );
+
+        publisher.publishDiscussionMessage(message);
+
+        MatchEventMessage event = (MatchEventMessage) events.get(0);
+        assertEquals(MatchEventType.DISCUSSION_MESSAGE, event.type());
+        assertEquals("demo", event.matchId());
+        assertEquals(message, event.discussionMessage());
     }
 }

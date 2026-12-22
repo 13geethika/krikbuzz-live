@@ -23,7 +23,7 @@ public class BallSimulatorService {
         try {
             matchSimulationService.simulateNextDemoDelivery();
         } catch (RuntimeException exception) {
-            logger.error("Could not simulate the next delivery for match 'demo'.", exception);
+            logger.error("Could not simulate the next delivery for the configured demo match.", exception);
         }
     }
 }
