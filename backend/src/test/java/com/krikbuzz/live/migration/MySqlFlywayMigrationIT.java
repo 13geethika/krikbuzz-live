@@ -64,5 +64,37 @@ class MySqlFlywayMigrationIT {
                   AND referenced_table_name IS NOT NULL
                 """, Integer.class);
         assertEquals(3, discussionForeignKeys);
+
+        List<String> inningsIndexColumns = jdbcTemplate.queryForList("""
+                SELECT column_name
+                FROM information_schema.statistics
+                WHERE table_schema = DATABASE()
+                  AND table_name = 'match_innings'
+                  AND index_name = 'uk_match_innings_cycle_number'
+                  AND non_unique = 0
+                ORDER BY seq_in_index
+                """, String.class);
+        assertEquals(List.of("match_id", "cycle_number", "innings_number"), inningsIndexColumns);
+
+        List<String> predictionIndexColumns = jdbcTemplate.queryForList("""
+                SELECT column_name
+                FROM information_schema.statistics
+                WHERE table_schema = DATABASE()
+                  AND table_name = 'match_predictions'
+                  AND index_name = 'uk_match_prediction_window'
+                  AND non_unique = 0
+                ORDER BY seq_in_index
+                """, String.class);
+        assertEquals(List.of("match_id", "cycle_number", "innings_number", "over_number", "participant_id"),
+                predictionIndexColumns);
+
+        Integer matchForeignKeys = jdbcTemplate.queryForObject("""
+                SELECT COUNT(*)
+                FROM information_schema.key_column_usage
+                WHERE table_schema = DATABASE()
+                  AND referenced_table_name = 'cricket_matches'
+                  AND table_name IN ('match_innings', 'match_predictions')
+                """, Integer.class);
+        assertEquals(2, matchForeignKeys);
     }
 }
