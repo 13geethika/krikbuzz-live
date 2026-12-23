@@ -69,6 +69,7 @@ krikbuzz-live/
 │   ├── src/test/
 │   ├── .env.example
 │   ├── public/_redirects        # SPA route fallback for static hosting
+│   ├── vercel.json              # Vercel SPA rewrite for client-side routes
 │   └── pom.xml
 ├── ARCHITECTURE.md
 ├── .github/workflows/           # MySQL-backed verification and artifact builds
@@ -314,6 +315,8 @@ The backend artifact is `backend/target/krikbuzz-live-api-0.1.0-SNAPSHOT.jar`; t
 | React/Vite frontend | Cloudflare Pages | Build from `frontend/`; publish `dist/`; the included `_redirects` file supports React Router paths. |
 | Spring Boot API | Railway service using `backend/Dockerfile` | Assign a custom HTTPS domain, set the `/api/health` health check, and run exactly one replica. Railway also supports other Docker hosts. |
 | MySQL | A managed MySQL service in the backend's region (Railway MySQL for a one-project setup, or Aiven/AWS RDS) | Use private networking where available, automated backups, TLS, and a dedicated account. |
+
+For Vercel, set the project root to `frontend` and the output directory to `dist`. The included `frontend/vercel.json` serves `index.html` for client-side routes such as `/matches/demo` on direct visits and refreshes. Redeploy after changing the configuration, then open a nested route in a new tab to verify it.
 
 Keep the API and database in the same region and avoid a public MySQL listener. The simulator and WebSocket sessions are currently single-instance/in-memory, so do not scale the API horizontally. This is a demo deployment, not a production-ready public community: authentication and production-grade chat moderation/abuse controls are not implemented.
 
