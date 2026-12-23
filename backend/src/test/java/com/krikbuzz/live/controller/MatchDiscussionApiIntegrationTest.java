@@ -5,29 +5,27 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.krikbuzz.live.entity.Match;
 import com.krikbuzz.live.entity.MatchStatus;
 import com.krikbuzz.live.repository.BallDeliveryRepository;
-import com.krikbuzz.live.repository.FanParticipantRepository;
 import com.krikbuzz.live.repository.MatchCommentaryRepository;
 import com.krikbuzz.live.repository.MatchDiscussionMessageRepository;
 import com.krikbuzz.live.repository.MatchInningsRepository;
 import com.krikbuzz.live.repository.MatchLeaderboardRepository;
 import com.krikbuzz.live.repository.MatchPredictionRepository;
 import com.krikbuzz.live.repository.MatchRepository;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
-import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
-import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -35,9 +33,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 class MatchDiscussionApiIntegrationTest extends MatchIntegrationTestSupport {
-
-    private static final String PARTICIPANT_ID = "local-phase7-user-01";
-    private static final AtomicInteger REMOTE_ADDRESS_COUNTER = new AtomicInteger(1);
 
     @Autowired
     private MockMvc mockMvc;
@@ -50,9 +45,6 @@ class MatchDiscussionApiIntegrationTest extends MatchIntegrationTestSupport {
 
     @Autowired
     private MatchDiscussionMessageRepository discussionRepository;
-
-    @Autowired
-    private FanParticipantRepository participantRepository;
 
     @Autowired
     private MatchPredictionRepository predictionRepository;
@@ -68,19 +60,11 @@ class MatchDiscussionApiIntegrationTest extends MatchIntegrationTestSupport {
 
     @Autowired
     private MatchInningsRepository inningsRepository;
-    private String remoteAddress;
+
+    private String fanToken;
 
     @BeforeEach
-    void setUp() {
-        remoteAddress = "198.51.100." + REMOTE_ADDRESS_COUNTER.getAndUpdate(value -> value % 250 + 1);
-        discussionRepository.deleteAll(discussionRepository.findAllByOrderByIdDesc());
-        leaderboardRepository.deleteAll();
-        predictionRepository.deleteAll();
-        participantRepository.deleteAll();
-        commentaryRepository.deleteAll();
-        ballDeliveryRepository.deleteAll();
-        inningsRepository.deleteAll();
-        matchRepository.deleteAll();
+    void setUp() throws Exception {
         matchRepository.saveAndFlush(new Match(
                 "demo",
                 "Harbor Hawks vs Summit Strikers",
@@ -90,22 +74,19 @@ class MatchDiscussionApiIntegrationTest extends MatchIntegrationTestSupport {
                 20,
                 2
         ));
-    }
-
-    @AfterEach
-    void removeDiscussionRowsForOtherIntegrationTests() {
-        discussionRepository.deleteAll(discussionRepository.findAllByOrderByIdDesc());
+        fanToken = signupAndGetToken("discussion-fan@example.com", "StrongPass123!", "Aarav Fan");
     }
 
     @Test
     void postsMessagesAndRepliesAndReturnsNewestFirst() throws Exception {
         long parentId = postMessage("demo", "Great shot through cover!").get("id").asLong();
-        mockMvc.perform(withRemoteAddress(post("/api/matches/demo/discussion/{parentId}/replies", parentId))
+        mockMvc.perform(post("/api/matches/demo/discussion/{parentId}/replies", parentId)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + fanToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(requestJson("Replying to that boundary.")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.parentMessageId").value(parentId))
-                .andExpect(jsonPath("$.parentDisplayName", containsString("Local demo participant")));
+                .andExpect(jsonPath("$.parentDisplayName", containsString("Aarav Fan")));
 
         mockMvc.perform(get("/api/matches/demo/discussion"))
                 .andExpect(status().isOk())
@@ -154,12 +135,19 @@ class MatchDiscussionApiIntegrationTest extends MatchIntegrationTestSupport {
 
     @Test
     void validatesMessagesAndMatchScopedReplyTargets() throws Exception {
-        mockMvc.perform(withRemoteAddress(post("/api/matches/demo/discussion"))
+        mockMvc.perform(post("/api/matches/demo/discussion")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(requestJson("Unauthenticated message")))
+                .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(post("/api/matches/demo/discussion")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + fanToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(requestJson(" ")))
                 .andExpect(status().isBadRequest());
 
-        mockMvc.perform(withRemoteAddress(post("/api/matches/demo/discussion"))
+        mockMvc.perform(post("/api/matches/demo/discussion")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + fanToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(requestJson("x".repeat(501))))
                 .andExpect(status().isBadRequest());
@@ -174,14 +162,16 @@ class MatchDiscussionApiIntegrationTest extends MatchIntegrationTestSupport {
                 20,
                 2
         ));
-        mockMvc.perform(withRemoteAddress(post("/api/matches/other-match/discussion/{parentId}/replies", parentId))
+        mockMvc.perform(post("/api/matches/other-match/discussion/{parentId}/replies", parentId)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + fanToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(requestJson("Cross-match reply.")))
                 .andExpect(status().isNotFound());
 
         mockMvc.perform(get("/api/matches/missing/discussion"))
                 .andExpect(status().isNotFound());
-        mockMvc.perform(withRemoteAddress(post("/api/matches/missing/discussion"))
+        mockMvc.perform(post("/api/matches/missing/discussion")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + fanToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(requestJson("Message to missing match.")))
                 .andExpect(status().isNotFound());
@@ -202,57 +192,68 @@ class MatchDiscussionApiIntegrationTest extends MatchIntegrationTestSupport {
     }
 
     @Test
-    void exposesChatContractWithAbuseModerationAndRateLimiting() throws Exception {
+    void exposesChatContractWithAuthAbuseModerationAndRateLimiting() throws Exception {
         mockMvc.perform(post("/api/matches/demo/chat")
-                        .with(request -> {
-                            request.setRemoteAddr(remoteAddress);
-                            return request;
-                        })
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"text\":\"Hello without token\"}"))
+                .andExpect(status().isUnauthorized());
+
+        String chatToken = signupAndGetToken("chat-fan@example.com", "StrongPass123!", "Chat Fan");
+        String secondToken = signupAndGetToken("chat-fan-2@example.com", "StrongPass123!", "Chat Fan Two");
+
+        mockMvc.perform(post("/api/matches/demo/chat")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + chatToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"text\":\"go die\"}"))
                 .andExpect(status().isUnprocessableEntity());
 
-        String chatAddress = "203.0.113.42";
         for (int message = 0; message < 5; message++) {
             mockMvc.perform(post("/api/matches/demo/chat")
-                            .with(request -> {
-                                request.setRemoteAddr(chatAddress);
-                                return request;
-                            })
+                            .header(HttpHeaders.AUTHORIZATION, "Bearer " + chatToken)
                             .contentType(MediaType.APPLICATION_JSON)
                             .content("{\"text\":\"Chat message " + message + "\"}"))
-                    .andExpect(status().isOk());
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.displayName").value("Chat Fan"));
         }
         mockMvc.perform(post("/api/matches/demo/chat")
-                        .with(request -> {
-                            request.setRemoteAddr(chatAddress);
-                            return request;
-                        })
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + chatToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"text\":\"One too many\"}"))
-                .andExpect(status().isTooManyRequests());
+                .andExpect(status().isTooManyRequests())
+                .andExpect(header().exists(HttpHeaders.RETRY_AFTER));
+
+        // Rate limiting is per authenticated user, so another fan can still post.
+        mockMvc.perform(post("/api/matches/demo/chat")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + secondToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"text\":\"Hello from another fan!\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.displayName").value("Chat Fan Two"));
     }
 
     private JsonNode postMessage(String matchId, String content) throws Exception {
-        return objectMapper.readTree(mockMvc.perform(withRemoteAddress(
-                        post("/api/matches/{matchId}/discussion", matchId))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(requestJson(content)))
+        return objectMapper.readTree(mockMvc.perform(
+                        post("/api/matches/{matchId}/discussion", matchId)
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + fanToken)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(requestJson(content)))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString());
     }
 
     private String requestJson(String content) throws Exception {
-        return objectMapper.writeValueAsString(new Request(PARTICIPANT_ID, content));
+        return objectMapper.writeValueAsString(new Request(content));
     }
 
-    private MockHttpServletRequestBuilder withRemoteAddress(MockHttpServletRequestBuilder request) {
-        return request.with(servletRequest -> {
-            servletRequest.setRemoteAddr(remoteAddress);
-            return servletRequest;
-        });
+    private String signupAndGetToken(String email, String password, String name) throws Exception {
+        MvcResult result = mockMvc.perform(post("/api/auth/signup")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"" + email + "\",\"password\":\"" + password + "\",\"name\":\"" + name + "\"}"))
+                .andExpect(status().isCreated())
+                .andReturn();
+        return objectMapper.readTree(result.getResponse().getContentAsString()).path("token").asText();
     }
 
-    private record Request(String participantId, String content) {
+    private record Request(String content) {
     }
 }

@@ -15,6 +15,7 @@ abstract class MatchIntegrationTestSupport {
         jdbc.update("DELETE FROM match_discussion_messages");
         jdbc.update("DELETE FROM match_leaderboard_entries");
         jdbc.update("DELETE FROM match_predictions");
+        jdbc.update("DELETE FROM app_users");
         jdbc.update("DELETE FROM fan_participants");
         jdbc.update("DELETE FROM match_commentary");
         jdbc.update("DELETE FROM ball_deliveries");

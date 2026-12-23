@@ -72,17 +72,28 @@ class MatchLiveTransportIntegrationTest extends MatchIntegrationTestSupport {
                             }
                         }).get(10, TimeUnit.SECONDS);
         try {
+            HttpResponse<String> signupResponse = client.send(HttpRequest.newBuilder(
+                            URI.create("http://localhost:" + port + "/api/auth/signup"))
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString(
+                            "{\"email\":\"transport@example.com\",\"password\":\"StrongPass123!\",\"name\":\"Transport Fan\"}"))
+                    .build(), HttpResponse.BodyHandlers.ofString());
+            assertEquals(201, signupResponse.statusCode());
+            String token = mapper.readTree(signupResponse.body()).path("token").asText();
+
             HttpResponse<String> response = client.send(HttpRequest.newBuilder(
                             URI.create("http://localhost:" + port + "/api/matches/transport/discussion"))
                     .header("Content-Type", "application/json")
+                    .header("Authorization", "Bearer " + token)
                     .POST(HttpRequest.BodyPublishers.ofString(
-                            "{\"participantId\":\"local-transport\",\"content\":\"Great finish!\"}"))
+                            "{\"content\":\"Great finish!\"}"))
                     .build(), HttpResponse.BodyHandlers.ofString());
             assertEquals(200, response.statusCode());
             JsonNode event = mapper.readTree(received.get(10, TimeUnit.SECONDS));
             assertEquals("DISCUSSION_MESSAGE", event.path("type").asText());
             assertEquals("transport", event.path("matchId").asText());
             assertEquals("Great finish!", event.path("discussionMessage").path("content").asText());
+            assertEquals("Transport Fan", event.path("discussionMessage").path("displayName").asText());
         } finally {
             socket.sendClose(WebSocket.NORMAL_CLOSURE, "Test complete").get(5, TimeUnit.SECONDS);
         }

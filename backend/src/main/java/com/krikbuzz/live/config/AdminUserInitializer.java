@@ -1,0 +1,49 @@
+package com.krikbuzz.live.config;
+
+import com.krikbuzz.live.service.AuthService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.ApplicationArguments;
+import org.springframework.boot.ApplicationRunner;
+import org.springframework.stereotype.Component;
+
+@Component
+public class AdminUserInitializer implements ApplicationRunner {
+
+    private static final Logger logger = LoggerFactory.getLogger(AdminUserInitializer.class);
+
+    private final AuthService authService;
+    private final String adminEmail;
+    private final String adminPassword;
+    private final String adminName;
+
+    public AdminUserInitializer(
+            AuthService authService,
+            @Value("${app.auth.admin.email:}") String adminEmail,
+            @Value("${app.auth.admin.password:}") String adminPassword,
+            @Value("${app.auth.admin.name:Match Admin}") String adminName
+    ) {
+        this.authService = authService;
+        this.adminEmail = adminEmail;
+        this.adminPassword = adminPassword;
+        this.adminName = adminName;
+    }
+
+    @Override
+    public void run(ApplicationArguments args) {
+        if (adminEmail == null || adminEmail.isBlank()
+                || adminPassword == null || adminPassword.isBlank()) {
+            logger.info("No ADMIN_EMAIL/ADMIN_PASSWORD configured; skipping admin user bootstrap.");
+            return;
+        }
+        if (adminPassword.length() < 8) {
+            logger.warn("ADMIN_PASSWORD must be at least 8 characters; skipping admin user bootstrap.");
+            return;
+        }
+        boolean created = authService.ensureAdminUser(adminEmail, adminPassword, adminName);
+        if (created) {
+            logger.info("Bootstrapped admin account for {}.", adminEmail.strip());
+        }
+    }
+}

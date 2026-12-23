@@ -1,5 +1,6 @@
 package com.krikbuzz.live.controller;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.krikbuzz.live.entity.ExtraType;
 import com.krikbuzz.live.entity.Match;
 import com.krikbuzz.live.entity.MatchStatus;
@@ -10,9 +11,11 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -25,6 +28,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class MatchWorkflowIntegrationTest extends MatchIntegrationTestSupport {
 
     @Autowired private MockMvc mvc;
+    @Autowired private ObjectMapper objectMapper;
     @Autowired private MatchRepository matches;
     @Autowired private MatchSimulationService simulation;
 
@@ -33,11 +37,18 @@ class MatchWorkflowIntegrationTest extends MatchIntegrationTestSupport {
         matches.saveAndFlush(new Match("workflow", "Harbor vs Summit", "Harbor Hawks",
                 "Summit Strikers", MatchStatus.LIVE, 1, 2));
 
+        MvcResult signup = mvc.perform(post("/api/auth/signup")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"workflow@example.com\",\"password\":\"StrongPass123!\",\"name\":\"Workflow Fan\"}"))
+                .andExpect(status().isCreated())
+                .andReturn();
+        String token = objectMapper.readTree(signup.getResponse().getContentAsString()).path("token").asText();
+
         mvc.perform(post("/api/matches/workflow/predictions")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"participantId":"local-workflow","innings":1,"overNumber":0,
-                                 "predictedRunBucket":0,"wicketInOver":false}
+                                {"innings":1,"over":0,"bucket":"0-5","wicketInOver":false}
                                 """))
                 .andExpect(status().isOk());
 
@@ -61,15 +72,18 @@ class MatchWorkflowIntegrationTest extends MatchIntegrationTestSupport {
                 .andExpect(jsonPath("$[0].status").value("COMPLETED"));
 
         mvc.perform(post("/api/matches/workflow/discussion")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"participantId":"local-workflow","content":"What a finish!"}
+                                {"content":"What a finish!"}
                                 """))
                 .andExpect(status().isOk());
         mvc.perform(get("/api/matches/workflow/discussion"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.messages[0].content").value("What a finish!"));
+                .andExpect(jsonPath("$.messages[0].content").value("What a finish!"))
+                .andExpect(jsonPath("$.messages[0].displayName").value("Workflow Fan"));
         mvc.perform(post("/api/matches/workflow/ask")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"question":"Summarize the match situation."}

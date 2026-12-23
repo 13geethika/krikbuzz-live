@@ -1,12 +1,12 @@
 package com.krikbuzz.live.controller;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.krikbuzz.live.entity.BallDelivery;
 import com.krikbuzz.live.entity.ExtraType;
 import com.krikbuzz.live.entity.Match;
 import com.krikbuzz.live.entity.MatchInnings;
 import com.krikbuzz.live.entity.MatchStatus;
 import com.krikbuzz.live.repository.BallDeliveryRepository;
-import com.krikbuzz.live.repository.MatchCommentaryRepository;
 import com.krikbuzz.live.repository.MatchInningsRepository;
 import com.krikbuzz.live.repository.MatchRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -14,9 +14,11 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -31,6 +33,9 @@ class AskMatchApiIntegrationTest extends MatchIntegrationTestSupport {
     private MockMvc mockMvc;
 
     @Autowired
+    private ObjectMapper objectMapper;
+
+    @Autowired
     private MatchRepository matchRepository;
 
     @Autowired
@@ -39,16 +44,10 @@ class AskMatchApiIntegrationTest extends MatchIntegrationTestSupport {
     @Autowired
     private BallDeliveryRepository deliveryRepository;
 
-    @Autowired
-    private MatchCommentaryRepository commentaryRepository;
+    private String fanToken;
 
     @BeforeEach
-    void setUp() {
-        commentaryRepository.deleteAll();
-        inningsRepository.deleteAll();
-        deliveryRepository.deleteAll();
-        matchRepository.deleteAll();
-
+    void setUp() throws Exception {
         Match match = new Match(
                 "demo", "Harbor Hawks vs Summit Strikers",
                 "Harbor Hawks", "Summit Strikers", MatchStatus.LIVE
@@ -89,11 +88,24 @@ class AskMatchApiIntegrationTest extends MatchIntegrationTestSupport {
             deliveryRepository.save(delivery);
         }
         deliveryRepository.flush();
+
+        MvcResult result = mockMvc.perform(post("/api/auth/signup")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"ask-fan@example.com\",\"password\":\"StrongPass123!\",\"name\":\"Ask Fan\"}"))
+                .andExpect(status().isCreated())
+                .andReturn();
+        fanToken = objectMapper.readTree(result.getResponse().getContentAsString()).path("token").asText();
     }
 
     @Test
     void answersRequiredRunRateFromPersistedScoreWhenGeminiIsDisabled() throws Exception {
         mockMvc.perform(post("/api/matches/demo/ask")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"question\":\"What is the required run rate?\"}"))
+                .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(post("/api/matches/demo/ask")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + fanToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"question\":\"What is the required run rate?\"}"))
                 .andExpect(status().isOk())
@@ -102,6 +114,7 @@ class AskMatchApiIntegrationTest extends MatchIntegrationTestSupport {
                 .andExpect(jsonPath("$.answer").value(org.hamcrest.Matchers.containsString("7.60")));
 
         mockMvc.perform(post("/api/matches/demo/ask")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + fanToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"question\":\"What happened in the recent deliveries?\"}"))
                 .andExpect(status().isOk())
@@ -112,11 +125,13 @@ class AskMatchApiIntegrationTest extends MatchIntegrationTestSupport {
     @Test
     void returnsNotFoundForMissingMatchAndRejectsInvalidQuestions() throws Exception {
         mockMvc.perform(post("/api/matches/missing/ask")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + fanToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"question\":\"What is the score?\"}"))
                 .andExpect(status().isNotFound());
 
         mockMvc.perform(post("/api/matches/demo/ask")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + fanToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"question\":\" \"}"))
                 .andExpect(status().isBadRequest());

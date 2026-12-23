@@ -10,7 +10,6 @@ import jakarta.validation.constraints.Size;
 
 public record PredictionSubmissionRequest(
         @Size(max = 64)
-        @Pattern(regexp = "local-[A-Za-z0-9_-]{1,58}")
         String participantId,
         @NotNull @Min(1)
         Integer innings,

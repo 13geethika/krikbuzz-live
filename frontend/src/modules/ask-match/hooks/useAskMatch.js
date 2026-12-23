@@ -5,6 +5,7 @@ import { askMatchReducer, initialAskMatchState } from './askMatchState.js'
 
 function getErrorMessage(error) {
   if (axios.isAxiosError(error)) {
+    if (error.response?.status === 401) return 'Please sign in to ask questions about this match.'
     if (error.response?.status === 404) return 'This match could not be found.'
     if (error.response?.status === 400) return 'Enter a question of 1–500 characters.'
     if (error.code === 'ECONNABORTED') return 'The assistant took too long to respond. Please try again.'

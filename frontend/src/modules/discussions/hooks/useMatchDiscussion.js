@@ -5,17 +5,23 @@ import {
   postMatchDiscussionMessage,
   replyToMatchDiscussionMessage,
 } from '../../../services/api/matches.js'
+import useAuth from '../../auth/hooks/useAuth.js'
 import { mergeDiscussionMessages } from '../../live-score/hooks/matchUpdates.js'
-import { getOrCreateLocalParticipantId } from '../../predictions/hooks/predictionParticipant.js'
 
 const PAGE_SIZE = 20
 
 function getErrorMessage(error) {
   if (axios.isAxiosError(error)) {
+    const serverMessage = error.response?.data?.message
+    if (error.response?.status === 401) return 'Please sign in to post in match chat.'
     if (error.response?.status === 404) return 'This match could not be found.'
     if (error.response?.status === 400) return 'Check the message and try again.'
-    if (error.response?.status === 422) return 'That message was blocked by the demo moderation filter.'
-    if (error.response?.status === 429) return 'You are sending messages too quickly. Please wait before posting again.'
+    if (error.response?.status === 422) {
+      return serverMessage || 'That message was blocked by our AI moderation policy.'
+    }
+    if (error.response?.status === 429) {
+      return serverMessage || 'Rate limit exceeded (5 messages per 10 seconds). Please wait before posting again.'
+    }
     return 'Discussion is unavailable right now. Please try again.'
   }
   return error instanceof Error ? error.message : 'Discussion is unavailable right now.'
@@ -27,22 +33,7 @@ export default function useMatchDiscussion({
   discussionEvents,
   enabled,
 }) {
-  const [participant] = useState(() => {
-    try {
-      return {
-        id: getOrCreateLocalParticipantId(
-          globalThis.localStorage,
-          () => globalThis.crypto.randomUUID(),
-        ),
-        error: null,
-      }
-    } catch {
-      return {
-        id: null,
-        error: 'Local storage is required to keep this demo participant consistent.',
-      }
-    }
-  })
+  const { user, isAuthenticated } = useAuth()
   const [messages, setMessages] = useState([])
   const [loading, setLoading] = useState(true)
   const [loadingOlder, setLoadingOlder] = useState(false)
@@ -192,11 +183,11 @@ export default function useMatchDiscussion({
   const handleSubmit = async (event) => {
     event.preventDefault()
     const trimmed = content.trim()
-    if (!participant.id || !trimmed || submitting) return
+    if (!isAuthenticated || !trimmed || submitting) return
     setSubmitting(true)
     setError(null)
     try {
-      const request = { participantId: participant.id, content: trimmed }
+      const request = { content: trimmed }
       const saved = replyTarget
         ? await replyToMatchDiscussionMessage(matchId, replyTarget.id, request)
         : await postMatchDiscussionMessage(matchId, request)
@@ -222,14 +213,15 @@ export default function useMatchDiscussion({
     error,
     hasOlder,
     handleSubmit,
+    isAuthenticated,
     loading,
     loadingOlder,
     loadOlder,
-    participant,
     replyTarget,
     retry,
     setContent,
     setReplyTarget,
     submitting,
+    user,
   }
 }

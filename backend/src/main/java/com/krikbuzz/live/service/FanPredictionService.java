@@ -58,16 +58,18 @@ public class FanPredictionService {
         }
 
         PredictionWindow current = window.get();
-        PredictionResponse submitted = predictionRepository
-                .findByMatch_IdAndParticipant_ParticipantIdAndCycleNumberAndInningsNumberAndOverNumber(
-                        matchId,
-                        participantId,
-                        match.getCurrentCycle(),
-                        current.innings(),
-                        current.overNumber()
-                )
-                .map(this::toResponse)
-                .orElse(null);
+        PredictionResponse submitted = participantId == null
+                ? null
+                : predictionRepository
+                        .findByMatch_IdAndParticipant_ParticipantIdAndCycleNumberAndInningsNumberAndOverNumber(
+                                matchId,
+                                participantId,
+                                match.getCurrentCycle(),
+                                current.innings(),
+                                current.overNumber()
+                        )
+                        .map(this::toResponse)
+                        .orElse(null);
         return new OpenPredictionResponse(
                 true,
                 current.innings(),

@@ -20,6 +20,9 @@ import useBackendHealth from '../src/hooks/useBackendHealth.js'
 import useMatchData from '../src/modules/live-score/hooks/useMatchData.js'
 import FanPredictionsPanel from '../src/modules/predictions/components/FanPredictionsPanel.jsx'
 import useFanPredictions from '../src/modules/predictions/hooks/useFanPredictions.js'
+import { AuthContext } from '../src/modules/auth/context/authContextValue.js'
+import AdminMatchControls from '../src/modules/matches/components/AdminMatchControls.jsx'
+import AuthPage from '../src/modules/auth/pages/AuthPage.jsx'
 
 vi.mock('../src/hooks/useBackendHealth.js', () => ({ default: vi.fn() }))
 vi.mock('../src/modules/live-score/hooks/useMatchData.js', () => ({ default: vi.fn() }))
@@ -88,7 +91,8 @@ describe('shared app experience', () => {
     expect(screen.getByRole('link', { name: 'Krikbuzz Live home' })).toHaveAttribute('href', '/')
     expect(screen.getByRole('link', { name: 'Dashboard' })).toHaveAttribute('href', '/')
     expect(screen.getByRole('link', { name: 'Matches' })).toHaveAttribute('href', '/matches')
-    expect(screen.getByRole('link', { name: 'Explore matches' })).toHaveAttribute('href', '/matches')
+    expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/login')
+    expect(screen.getByRole('link', { name: 'Sign up' })).toHaveAttribute('href', '/signup')
   })
 
   it('renders the not-found route and returns users to the dashboard', async () => {
@@ -216,11 +220,15 @@ describe('real match data views', () => {
       wicketInOver: false,
     })
 
-    render(<FanPredictionsPanel
-      match={demoMatch}
-      connectionStatus="connected"
-      predictionEvents={[]}
-    />)
+    render(
+      <MemoryRouter>
+        <FanPredictionsPanel
+          match={demoMatch}
+          connectionStatus="connected"
+          predictionEvents={[]}
+        />
+      </MemoryRouter>,
+    )
     fireEvent.change(screen.getByLabelText('Runs bucket'), { target: { value: '2' } })
     fireEvent.click(screen.getByLabelText('A wicket will fall'))
     fireEvent.submit(screen.getByRole('button', { name: 'Lock prediction' }).closest('form'))
@@ -338,5 +346,84 @@ describe('real match data views', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Discussion' }))
     await waitFor(() => expect(router.state.location.search).toBe('?tab=discussion'))
     expect(screen.getByRole('tab', { name: 'Discussion' })).toHaveAttribute('aria-selected', 'true')
+  })
+})
+
+describe('auth and role-aware UI', () => {
+  it('shows user identity, role badge, and admin simulation controls only for admins', () => {
+    const fanAuth = {
+      user: { id: 1, name: 'Riya Fan', email: 'riya@example.com', role: 'fan', participantId: 'user-1' },
+      token: 'fan-token',
+      loading: false,
+      isAuthenticated: true,
+      isAdmin: false,
+      login: vi.fn(),
+      signup: vi.fn(),
+      logout: vi.fn(),
+    }
+    const { rerender } = render(
+      <AuthContext.Provider value={fanAuth}>
+        <MemoryRouter>
+          <SiteHeader />
+          <AdminMatchControls match={demoMatch} />
+        </MemoryRouter>
+      </AuthContext.Provider>,
+    )
+
+    expect(screen.getByText('Riya Fan')).toBeInTheDocument()
+    expect(screen.getByText('fan')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Simulate next delivery' })).not.toBeInTheDocument()
+
+    const adminAuth = {
+      ...fanAuth,
+      user: { id: 2, name: 'Match Admin', email: 'admin@example.com', role: 'admin', participantId: 'user-2' },
+      isAdmin: true,
+    }
+    rerender(
+      <AuthContext.Provider value={adminAuth}>
+        <MemoryRouter>
+          <SiteHeader />
+          <AdminMatchControls match={demoMatch} />
+        </MemoryRouter>
+      </AuthContext.Provider>,
+    )
+
+    expect(screen.getByText('Match Admin')).toBeInTheDocument()
+    expect(screen.getAllByText('admin').length).toBeGreaterThanOrEqual(1)
+    expect(screen.getByRole('button', { name: 'Simulate next delivery' })).toBeEnabled()
+  })
+
+  it('submits signup credentials through the auth context', async () => {
+    const signup = vi.fn().mockResolvedValue({
+      id: 3, name: 'Aarav Sharma', email: 'aarav@example.com', role: 'fan',
+    })
+    const authValue = {
+      user: null,
+      token: null,
+      loading: false,
+      isAuthenticated: false,
+      isAdmin: false,
+      login: vi.fn(),
+      signup,
+      logout: vi.fn(),
+    }
+    render(
+      <AuthContext.Provider value={authValue}>
+        <MemoryRouter initialEntries={['/signup']}>
+          <AuthPage mode="signup" />
+        </MemoryRouter>
+      </AuthContext.Provider>,
+    )
+
+    fireEvent.change(screen.getByLabelText('Display name'), { target: { value: 'Aarav Sharma' } })
+    fireEvent.change(screen.getByLabelText('Email address'), { target: { value: 'aarav@example.com' } })
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'StrongPass123!' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Create fan account' }))
+
+    await waitFor(() => expect(signup).toHaveBeenCalledWith({
+      name: 'Aarav Sharma',
+      email: 'aarav@example.com',
+      password: 'StrongPass123!',
+    }))
   })
 })

@@ -5,6 +5,7 @@ import com.krikbuzz.live.dto.OpenPredictionResponse;
 import com.krikbuzz.live.dto.PredictionResponse;
 import com.krikbuzz.live.dto.PredictionResultsResponse;
 import com.krikbuzz.live.dto.PredictionSubmissionRequest;
+import com.krikbuzz.live.security.AuthenticatedUser;
 import com.krikbuzz.live.service.FanPredictionService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
@@ -12,6 +13,7 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -39,13 +41,9 @@ public class FanPredictionController {
             @Size(max = 64)
             @Pattern(regexp = "[A-Za-z0-9_-]+")
             String matchId,
-            @RequestParam
-            @NotBlank
-            @Size(max = 64)
-            @Pattern(regexp = "local-[A-Za-z0-9_-]{1,58}")
-            String participantId
+            @AuthenticationPrincipal AuthenticatedUser user
     ) {
-        return predictionService.getOpenPrediction(matchId, participantId);
+        return predictionService.getOpenPrediction(matchId, user == null ? null : user.participantId());
     }
 
     @PostMapping("/predictions")
@@ -55,9 +53,18 @@ public class FanPredictionController {
             @Size(max = 64)
             @Pattern(regexp = "[A-Za-z0-9_-]+")
             String matchId,
-            @Valid @RequestBody PredictionSubmissionRequest request
+            @Valid @RequestBody PredictionSubmissionRequest request,
+            @AuthenticationPrincipal AuthenticatedUser user
     ) {
-        return predictionService.submit(matchId, request);
+        PredictionSubmissionRequest boundRequest = new PredictionSubmissionRequest(
+                user.participantId(),
+                request.innings(),
+                request.overNumber(),
+                request.predictedRunBucket(),
+                request.wicketInOver(),
+                request.bucket()
+        );
+        return predictionService.submit(matchId, boundRequest);
     }
 
     @GetMapping("/predictions/results")
@@ -67,13 +74,9 @@ public class FanPredictionController {
             @Size(max = 64)
             @Pattern(regexp = "[A-Za-z0-9_-]+")
             String matchId,
-            @RequestParam
-            @NotBlank
-            @Size(max = 64)
-            @Pattern(regexp = "local-[A-Za-z0-9_-]{1,58}")
-            String participantId
+            @AuthenticationPrincipal AuthenticatedUser user
     ) {
-        return predictionService.getResults(matchId, participantId);
+        return predictionService.getResults(matchId, user.participantId());
     }
 
     @GetMapping("/leaderboard")

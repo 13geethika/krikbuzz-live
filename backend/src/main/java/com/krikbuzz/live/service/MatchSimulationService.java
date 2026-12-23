@@ -5,6 +5,7 @@ import com.krikbuzz.live.entity.Match;
 import com.krikbuzz.live.entity.MatchInnings;
 import com.krikbuzz.live.entity.MatchStatus;
 import com.krikbuzz.live.exception.MatchNotFoundException;
+import com.krikbuzz.live.exception.MatchSimulationConflictException;
 import com.krikbuzz.live.repository.BallDeliveryRepository;
 import com.krikbuzz.live.repository.MatchInningsRepository;
 import com.krikbuzz.live.repository.MatchRepository;
@@ -56,8 +57,25 @@ public class MatchSimulationService {
 
     @Transactional
     public synchronized Optional<BallDelivery> simulateNextDemoDelivery() {
-        Match match = findMatchForUpdate(demoMatchId);
+        return simulateNextDeliveryInternal(demoMatchId, false);
+    }
+
+    @Transactional
+    public synchronized BallDelivery simulateNextDelivery(String matchId) {
+        return simulateNextDeliveryInternal(matchId, true)
+                .orElseThrow(() -> new MatchSimulationConflictException(
+                        "Cannot simulate a delivery for a non-live match."
+                ));
+    }
+
+    private Optional<BallDelivery> simulateNextDeliveryInternal(String matchId, boolean strict) {
+        Match match = findMatchForUpdate(matchId);
         if (match.getStatus() != MatchStatus.LIVE) {
+            if (strict) {
+                throw new MatchSimulationConflictException(
+                        "Match '" + matchId + "' is " + match.getStatus() + " and cannot be simulated."
+                );
+            }
             return Optional.empty();
         }
 

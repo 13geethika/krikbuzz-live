@@ -1,3 +1,4 @@
+import { Link, useLocation } from 'react-router-dom'
 import useFanPredictions from '../hooks/useFanPredictions.js'
 
 export default function FanPredictionsPanel({
@@ -6,10 +7,12 @@ export default function FanPredictionsPanel({
   predictionEvents = [],
   enabled = true,
 }) {
+  const location = useLocation()
+  const fromPath = `${location.pathname}${location.search}`
   const {
     completed,
     handleSubmit,
-    participantError,
+    isAuthenticated,
     participantId,
     predictionWindow,
     predictedRunBucket,
@@ -19,9 +22,11 @@ export default function FanPredictionsPanel({
     setWicketInOver,
     state,
     submittedPrediction,
+    user,
     wicketInOver,
   } = useFanPredictions({ match, connectionStatus, predictionEvents, enabled })
   const runBucketLabel = (bucket) => ['0–5 runs', '6–10 runs', '11+ runs'][bucket] ?? 'Unknown bucket'
+  const showSignedIn = typeof isAuthenticated === 'boolean' ? isAuthenticated : Boolean(participantId)
 
   return (
     <section className="fan-predictions-panel" aria-labelledby="fan-predictions-title">
@@ -30,11 +35,18 @@ export default function FanPredictionsPanel({
         <span>Match points</span>
       </div>
       <p className="fan-predictions-intro">
-        Playing as <strong>Local demo participant</strong>
-        {participantId && <span> · {participantId.slice(-6)}</span>}
+        {user?.name ? (
+          <>Playing as <strong>{user.name}</strong></>
+        ) : participantId ? (
+          <>
+            Playing as <strong>Local demo participant</strong>
+            <span> · {participantId.slice(-6)}</span>
+          </>
+        ) : (
+          'Sign in to submit over predictions and appear on the leaderboard.'
+        )}
       </p>
 
-      {participantError && <p className="fan-predictions-error" role="alert">{participantError}</p>}
       {state.loading && !predictionWindow && <p className="fan-predictions-state" role="status">Loading prediction window…</p>}
       {state.error && (
         <div className="fan-predictions-error" role="alert">
@@ -59,7 +71,15 @@ export default function FanPredictionsPanel({
           </div>
           <p className="prediction-close-condition">{predictionWindow.closeCondition}</p>
 
-          {submittedPrediction ? (
+          {!showSignedIn ? (
+            <div className="auth-callout">
+              <span>Sign in to lock your prediction for this over.</span>
+              <div className="auth-callout__actions">
+                <Link className="button button--quiet" to="/login" state={{ from: fromPath }}>Sign in</Link>
+                <Link className="button button--accent" to="/signup" state={{ from: fromPath }}>Create account</Link>
+              </div>
+            </div>
+          ) : submittedPrediction ? (
             <div className="prediction-submitted" role="status">
               <p>
                 Your pick: <strong>{runBucketLabel(submittedPrediction.predictedRunBucket)}</strong>,
@@ -90,8 +110,8 @@ export default function FanPredictionsPanel({
                 />
                 A wicket will fall
               </label>
-              <button type="submit" disabled={state.submitting || participantError}>
-              {state.submitting ? 'Submitting…' : 'Lock prediction'}
+              <button type="submit" disabled={state.submitting}>
+                {state.submitting ? 'Submitting…' : 'Lock prediction'}
               </button>
             </form>
           )}
@@ -112,31 +132,33 @@ export default function FanPredictionsPanel({
         </p>
       )}
 
-      <div className="prediction-results">
-        <div className="ball-history-heading">
-          <h5>Your predictions</h5>
-          <span>{results.length ? `${results.length} submitted` : 'None yet'}</span>
+      {showSignedIn && (
+        <div className="prediction-results">
+          <div className="ball-history-heading">
+            <h5>Your predictions</h5>
+            <span>{results.length ? `${results.length} submitted` : 'None yet'}</span>
+          </div>
+          {results.length === 0 ? (
+            <p className="fan-predictions-state">Your submitted predictions and results will appear here.</p>
+          ) : (
+            <ol className="prediction-result-list">
+              {results.map((prediction) => (
+                <li key={prediction.id}>
+                  <div>
+                    <strong>Cycle {prediction.cycleNumber ?? 1} · Innings {prediction.innings} · Over {prediction.overNumber + 1}</strong>
+                    <span>{runBucketLabel(prediction.predictedRunBucket)} · {prediction.wicketInOver ? 'wicket' : 'no wicket'}</span>
+                  </div>
+                  <span className="prediction-points">
+                    {prediction.resolved
+                      ? `${prediction.pointsAwarded} pts`
+                      : 'Pending'}
+                  </span>
+                </li>
+              ))}
+            </ol>
+          )}
         </div>
-        {results.length === 0 ? (
-          <p className="fan-predictions-state">Your submitted predictions and results will appear here.</p>
-        ) : (
-          <ol className="prediction-result-list">
-            {results.map((prediction) => (
-              <li key={prediction.id}>
-                <div>
-                  <strong>Cycle {prediction.cycleNumber ?? 1} · Innings {prediction.innings} · Over {prediction.overNumber + 1}</strong>
-                  <span>{runBucketLabel(prediction.predictedRunBucket)} · {prediction.wicketInOver ? 'wicket' : 'no wicket'}</span>
-                </div>
-                <span className="prediction-points">
-                  {prediction.resolved
-                    ? `${prediction.pointsAwarded} pts`
-                    : 'Pending'}
-                </span>
-              </li>
-            ))}
-          </ol>
-        )}
-      </div>
+      )}
 
       <div className="prediction-leaderboard">
         <div className="ball-history-heading">

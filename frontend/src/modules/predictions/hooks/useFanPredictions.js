@@ -6,12 +6,15 @@ import {
   fetchPredictionResults,
   submitPrediction,
 } from '../../../services/api/matches.js'
+import useAuth from '../../auth/hooks/useAuth.js'
 import { mergePredictionResults } from '../../live-score/hooks/matchUpdates.js'
-import { getOrCreateLocalParticipantId } from './predictionParticipant.js'
 import { fanPredictionReducer, initialFanPredictionState } from './fanPredictionState.js'
+
+const BUCKET_LABELS = ['0-5', '6-10', '11+']
 
 function getErrorMessage(error) {
   if (axios.isAxiosError(error)) {
+    if (error.response?.status === 401) return 'Please sign in to lock your prediction.'
     if (error.response?.status === 404) return 'This match could not be found.'
     if (error.response?.status === 409) {
       return 'That prediction window has closed or you already submitted. The latest status is being refreshed.'
@@ -28,36 +31,20 @@ export default function useFanPredictions({
   predictionEvents,
   enabled,
 }) {
-  const [participant] = useState(() => {
-    try {
-      return {
-        id: getOrCreateLocalParticipantId(
-          globalThis.localStorage,
-          () => globalThis.crypto.randomUUID(),
-        ),
-        error: null,
-      }
-    } catch {
-      return {
-        id: null,
-        error: 'Local storage is required to keep this demo participant consistent.',
-      }
-    }
-  })
-  const { id: participantId, error: participantError } = participant
+  const { user, isAuthenticated } = useAuth()
+  const participantId = user?.participantId ?? null
   const [state, dispatch] = useReducer(fanPredictionReducer, initialFanPredictionState)
   const [predictedRunBucket, setPredictedRunBucket] = useState('0')
   const [wicketInOver, setWicketInOver] = useState(false)
   const [retryCount, setRetryCount] = useState(0)
 
   const loadData = useCallback(async (signal) => {
-    if (!participantId) return
     dispatch({ type: 'load-start' })
     try {
-      const [openPrediction, resultPage, leaderboard] = await Promise.all([
-        fetchOpenPrediction(match.id, participantId, signal),
-        fetchPredictionResults(match.id, participantId, signal),
+      const [openPrediction, leaderboard, resultPage] = await Promise.all([
+        fetchOpenPrediction(match.id, signal),
         fetchMatchLeaderboard(match.id, 20, signal),
+        isAuthenticated ? fetchPredictionResults(match.id, signal) : Promise.resolve({ predictions: [] }),
       ])
       if (signal?.aborted) return
       dispatch({
@@ -71,10 +58,10 @@ export default function useFanPredictions({
         dispatch({ type: 'load-failure', error: getErrorMessage(error) })
       }
     }
-  }, [match.id, participantId])
+  }, [isAuthenticated, match.id])
 
   useEffect(() => {
-    if (!enabled || !participantId) return undefined
+    if (!enabled) return undefined
     const controller = new AbortController()
     void loadData(controller.signal)
     const timer = connectionStatus === 'connected'
@@ -96,7 +83,9 @@ export default function useFanPredictions({
   ])
 
   const liveResults = useMemo(
-    () => predictionEvents.filter((prediction) => prediction.participantId === participantId),
+    () => (participantId
+      ? predictionEvents.filter((prediction) => prediction.participantId === participantId)
+      : []),
     [participantId, predictionEvents],
   )
   const results = useMemo(
@@ -104,27 +93,28 @@ export default function useFanPredictions({
     [liveResults, state.results],
   )
   const predictionWindow = state.openPrediction
-  const submittedPrediction = mergePredictionResults(
-    predictionWindow?.submittedPrediction ? [predictionWindow.submittedPrediction] : [],
-    results,
-  ).find((prediction) => (
-    (prediction.cycleNumber ?? 1) === (match.currentCycle ?? 1)
-    &&
-    prediction.innings === predictionWindow?.innings
-    && prediction.overNumber === predictionWindow?.overNumber
-  ))
+  const submittedPrediction = isAuthenticated
+    ? mergePredictionResults(
+      predictionWindow?.submittedPrediction ? [predictionWindow.submittedPrediction] : [],
+      results,
+    ).find((prediction) => (
+      (prediction.cycleNumber ?? 1) === (match.currentCycle ?? 1)
+      && prediction.innings === predictionWindow?.innings
+      && prediction.overNumber === predictionWindow?.overNumber
+    ))
+    : null
   const completed = match.status !== 'LIVE'
 
   const handleSubmit = async (event) => {
     event.preventDefault()
-    if (!participantId || !predictionWindow?.open || submittedPrediction || state.submitting) return
+    if (!isAuthenticated || !predictionWindow?.open || submittedPrediction || state.submitting) return
     dispatch({ type: 'submit-start' })
     try {
+      const bucketIndex = Number(predictedRunBucket)
       const prediction = await submitPrediction(match.id, {
-        participantId,
         innings: predictionWindow.innings,
-        overNumber: predictionWindow.overNumber,
-        predictedRunBucket: Number(predictedRunBucket),
+        over: predictionWindow.overNumber,
+        bucket: BUCKET_LABELS[bucketIndex] ?? '0-5',
         wicketInOver,
       })
       dispatch({ type: 'submit-success', prediction })
@@ -140,7 +130,7 @@ export default function useFanPredictions({
   return {
     completed,
     handleSubmit,
-    participantError,
+    isAuthenticated,
     participantId,
     predictionWindow,
     predictedRunBucket,
@@ -150,6 +140,7 @@ export default function useFanPredictions({
     setWicketInOver,
     state,
     submittedPrediction,
+    user,
     wicketInOver,
   }
 }

@@ -12,6 +12,7 @@ import FanPredictionsPanel from '../../predictions/components/FanPredictionsPane
 import useMatchData from '../../live-score/hooks/useMatchData.js'
 import RecentDeliveries from '../../live-score/components/RecentDeliveries.jsx'
 import Scoreboard from '../../live-score/components/Scoreboard.jsx'
+import AdminMatchControls from '../components/AdminMatchControls.jsx'
 import InningsSummary from '../components/InningsSummary.jsx'
 
 const tabDefinitions = [
@@ -149,6 +150,7 @@ export default function MatchPage() {
           </div>
         </div>
         <aside className="match-page__sidebar" aria-label="Recent match activity">
+          <AdminMatchControls match={data.match} onSimulated={data.retry} />
           <RecentDeliveries balls={data.balls} />
           <div className="match-meta-panel">
             <p className="eyebrow">Match information</p>

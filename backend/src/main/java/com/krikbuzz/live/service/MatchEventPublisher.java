@@ -108,7 +108,7 @@ public class MatchEventPublisher {
         ));
     }
 
-    private BallResponse toBallResponse(BallDelivery delivery) {
+    public BallResponse toBallResponse(BallDelivery delivery) {
         return new BallResponse(
                 delivery.getSeq(),
                 delivery.getCycleNumber(),

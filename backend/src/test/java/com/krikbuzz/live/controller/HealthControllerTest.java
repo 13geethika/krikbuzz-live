@@ -2,6 +2,9 @@ package com.krikbuzz.live.controller;
 
 import com.krikbuzz.live.config.ApiCorsConfig;
 import com.krikbuzz.live.dto.HealthResponse;
+import com.krikbuzz.live.security.JwtAuthenticationFilter;
+import com.krikbuzz.live.security.JwtService;
+import com.krikbuzz.live.security.SecurityConfig;
 import com.krikbuzz.live.service.HealthService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -20,8 +23,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(HealthController.class)
-@Import(ApiCorsConfig.class)
-@TestPropertySource(properties = "app.cors.allowed-origins= https://fans.example/ , ")
+@Import({ApiCorsConfig.class, SecurityConfig.class, JwtAuthenticationFilter.class, JwtService.class})
+@TestPropertySource(properties = {
+        "app.cors.allowed-origins= https://fans.example/ , ",
+        "app.auth.jwt.secret=test-jwt-secret-key-that-is-at-least-32-bytes-long"
+})
 class HealthControllerTest {
 
     @Autowired
@@ -43,9 +49,11 @@ class HealthControllerTest {
     void allowsPreflightRequestsOnlyFromConfiguredFrontendOrigins() throws Exception {
         mockMvc.perform(options("/api/health")
                         .header("Origin", "https://fans.example")
-                        .header("Access-Control-Request-Method", "GET"))
+                        .header("Access-Control-Request-Method", "GET")
+                        .header("Access-Control-Request-Headers", "Authorization,Content-Type"))
                 .andExpect(status().isOk())
-                .andExpect(header().string("Access-Control-Allow-Origin", "https://fans.example"));
+                .andExpect(header().string("Access-Control-Allow-Origin", "https://fans.example"))
+                .andExpect(header().string("Access-Control-Allow-Headers", org.hamcrest.Matchers.containsString("Authorization")));
 
         mockMvc.perform(options("/api/health")
                         .header("Origin", "https://untrusted.example")

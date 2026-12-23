@@ -1,5 +1,6 @@
 package com.krikbuzz.live.controller;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.krikbuzz.live.entity.ExtraType;
 import com.krikbuzz.live.entity.FanParticipant;
 import com.krikbuzz.live.entity.Match;
@@ -7,25 +8,24 @@ import com.krikbuzz.live.entity.MatchInnings;
 import com.krikbuzz.live.entity.MatchLeaderboardEntry;
 import com.krikbuzz.live.entity.MatchStatus;
 import com.krikbuzz.live.repository.FanParticipantRepository;
-import com.krikbuzz.live.repository.BallDeliveryRepository;
-import com.krikbuzz.live.repository.MatchCommentaryRepository;
 import com.krikbuzz.live.repository.MatchInningsRepository;
 import com.krikbuzz.live.repository.MatchLeaderboardRepository;
-import com.krikbuzz.live.repository.MatchPredictionRepository;
 import com.krikbuzz.live.repository.MatchRepository;
 import com.krikbuzz.live.service.DeliveryOutcome;
 import com.krikbuzz.live.service.DemoMatchService;
-import com.krikbuzz.live.service.MatchSimulationService;
 import com.krikbuzz.live.service.LegacyDemoMatchStateRepairService;
+import com.krikbuzz.live.service.MatchSimulationService;
 import com.krikbuzz.live.service.PredictionResolutionService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -44,28 +44,20 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @ActiveProfiles("test")
 class FanPredictionApiIntegrationTest extends MatchIntegrationTestSupport {
 
-    private static final String PARTICIPANT_ID = "local-phase6-user-01";
-
     @Autowired
     private MockMvc mockMvc;
 
     @Autowired
+    private ObjectMapper objectMapper;
+
+    @Autowired
     private MatchRepository matchRepository;
-
-    @Autowired
-    private BallDeliveryRepository ballDeliveryRepository;
-
-    @Autowired
-    private MatchCommentaryRepository commentaryRepository;
 
     @Autowired
     private MatchInningsRepository inningsRepository;
 
     @Autowired
     private FanParticipantRepository participantRepository;
-
-    @Autowired
-    private MatchPredictionRepository predictionRepository;
 
     @Autowired
     private MatchLeaderboardRepository leaderboardRepository;
@@ -79,16 +71,10 @@ class FanPredictionApiIntegrationTest extends MatchIntegrationTestSupport {
     @Autowired
     private PlatformTransactionManager transactionManager;
 
-    @BeforeEach
-    void setUp() {
-        leaderboardRepository.deleteAll();
-        predictionRepository.deleteAll();
-        participantRepository.deleteAll();
-        commentaryRepository.deleteAll();
-        ballDeliveryRepository.deleteAll();
-        inningsRepository.deleteAll();
-        matchRepository.deleteAll();
+    private String fanToken;
 
+    @BeforeEach
+    void setUp() throws Exception {
         Match match = matchRepository.saveAndFlush(new Match(
                 "demo",
                 "Harbor Hawks vs Summit Strikers",
@@ -101,13 +87,14 @@ class FanPredictionApiIntegrationTest extends MatchIntegrationTestSupport {
         inningsRepository.saveAndFlush(new MatchInnings(
                 match, 1, match.getTeam1(), match.getTeam2(), null
         ));
+        fanToken = signupAndGetToken("pred-fan@example.com", "StrongPass123!", "Prediction Fan");
     }
 
     @Test
     void rejectsStaleWindowAndDuplicateSubmission() throws Exception {
-        String firstSubmission = requestJson(PARTICIPANT_ID, 1, 0, 0, false);
+        String firstSubmission = requestJson(1, 0, 0, false);
         mockMvc.perform(get("/api/matches/demo/predictions/open")
-                        .param("participantId", PARTICIPANT_ID))
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + fanToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.open").value(true))
                 .andExpect(jsonPath("$.innings").value(1))
@@ -120,12 +107,14 @@ class FanPredictionApiIntegrationTest extends MatchIntegrationTestSupport {
         );
 
         mockMvc.perform(post("/api/matches/demo/predictions")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + fanToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(firstSubmission))
                 .andExpect(status().isConflict());
 
-        String nextOverSubmission = requestJson(PARTICIPANT_ID, 1, 1, 1, false);
+        String nextOverSubmission = requestJson(1, 1, 1, false);
         mockMvc.perform(post("/api/matches/demo/predictions")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + fanToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(nextOverSubmission))
                 .andExpect(status().isOk())
@@ -133,6 +122,7 @@ class FanPredictionApiIntegrationTest extends MatchIntegrationTestSupport {
                 .andExpect(jsonPath("$.resolved").value(false));
 
         mockMvc.perform(post("/api/matches/demo/predictions")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + fanToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(nextOverSubmission))
                 .andExpect(status().isConflict());
@@ -141,8 +131,9 @@ class FanPredictionApiIntegrationTest extends MatchIntegrationTestSupport {
     @Test
     void awardsPointsOnceForAnExactOverPredictionAndReturnsResolvedResults() throws Exception {
         mockMvc.perform(post("/api/matches/demo/predictions")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + fanToken)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(requestJson(PARTICIPANT_ID, 1, 0, 0, false)))
+                        .content(requestJson(1, 0, 0, false)))
                 .andExpect(status().isOk());
 
         for (int ball = 0; ball < 6; ball++) {
@@ -153,7 +144,7 @@ class FanPredictionApiIntegrationTest extends MatchIntegrationTestSupport {
         }
 
         mockMvc.perform(get("/api/matches/demo/predictions/results")
-                        .param("participantId", PARTICIPANT_ID))
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + fanToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.predictions[0].resolved").value(true))
                 .andExpect(jsonPath("$.predictions[0].actualRuns").value(4))
@@ -176,9 +167,14 @@ class FanPredictionApiIntegrationTest extends MatchIntegrationTestSupport {
         Match match = matchRepository.findById("demo").orElseThrow();
         match.setOversLimit(3);
         matchRepository.saveAndFlush(match);
-        submitBucket("local-bucket-zero", 0, 0);
-        submitBucket("local-bucket-one", 0, 1);
-        submitBucket("local-bucket-two", 0, 2);
+
+        String zeroToken = signupAndGetToken("b0@example.com", "StrongPass123!", "Bucket Zero");
+        String oneToken = signupAndGetToken("b1@example.com", "StrongPass123!", "Bucket One");
+        String twoToken = signupAndGetToken("b2@example.com", "StrongPass123!", "Bucket Two");
+
+        submitBucket(zeroToken, 0, 0);
+        submitBucket(oneToken, 0, 1);
+        submitBucket(twoToken, 0, 2);
 
         int[] firstOverRuns = {2, 2, 2, 2, 2, 1};
         for (int runs : firstOverRuns) {
@@ -188,16 +184,16 @@ class FanPredictionApiIntegrationTest extends MatchIntegrationTestSupport {
             );
         }
 
-        submitBucket("local-zero-score", 1, 2);
-        submitBucket("local-adjacent-score", 1, 1);
+        submitBucket(zeroToken, 1, 2);
+        submitBucket(oneToken, 1, 1);
         for (int ball = 0; ball < 6; ball++) {
             simulationService.recordDelivery(
                     "demo", "Oliver Bennett", "Arjun Nair",
                     new DeliveryOutcome(1, 0, ExtraType.NONE, false, null)
             );
         }
-        submitBucket("local-zero-outside", 2, 2);
-        submitBucket("local-exact-zero", 2, 0);
+        submitBucket(zeroToken, 2, 2);
+        submitBucket(oneToken, 2, 0);
         for (int ball = 0; ball < 6; ball++) {
             simulationService.recordDelivery(
                     "demo", "Aarav Mehta", "Jack Morgan",
@@ -206,29 +202,25 @@ class FanPredictionApiIntegrationTest extends MatchIntegrationTestSupport {
         }
 
         mockMvc.perform(get("/api/matches/demo/predictions/results")
-                        .param("participantId", "local-bucket-zero"))
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + zeroToken))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.predictions[0].actualRuns").value(11))
-                .andExpect(jsonPath("$.predictions[0].actualRunBucket").value(2))
+                .andExpect(jsonPath("$.predictions[2].actualRuns").value(11))
+                .andExpect(jsonPath("$.predictions[2].actualRunBucket").value(2))
+                .andExpect(jsonPath("$.predictions[2].pointsAwarded").value(0))
+                .andExpect(jsonPath("$.predictions[1].actualRunBucket").value(1))
+                .andExpect(jsonPath("$.predictions[1].pointsAwarded").value(3))
                 .andExpect(jsonPath("$.predictions[0].pointsAwarded").value(0));
+
         mockMvc.perform(get("/api/matches/demo/predictions/results")
-                        .param("participantId", "local-bucket-one"))
-                .andExpect(jsonPath("$.predictions[0].pointsAwarded").value(3));
-        mockMvc.perform(get("/api/matches/demo/predictions/results")
-                        .param("participantId", "local-bucket-two"))
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + oneToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.predictions[2].pointsAwarded").value(3))
+                .andExpect(jsonPath("$.predictions[1].pointsAwarded").value(10))
                 .andExpect(jsonPath("$.predictions[0].pointsAwarded").value(10));
+
         mockMvc.perform(get("/api/matches/demo/predictions/results")
-                        .param("participantId", "local-zero-score"))
-                .andExpect(jsonPath("$.predictions[0].actualRunBucket").value(1))
-                .andExpect(jsonPath("$.predictions[0].pointsAwarded").value(3));
-        mockMvc.perform(get("/api/matches/demo/predictions/results")
-                        .param("participantId", "local-adjacent-score"))
-                .andExpect(jsonPath("$.predictions[0].pointsAwarded").value(10));
-        mockMvc.perform(get("/api/matches/demo/predictions/results")
-                        .param("participantId", "local-zero-outside"))
-                .andExpect(jsonPath("$.predictions[0].pointsAwarded").value(0));
-        mockMvc.perform(get("/api/matches/demo/predictions/results")
-                        .param("participantId", "local-exact-zero"))
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + twoToken))
+                .andExpect(status().isOk())
                 .andExpect(jsonPath("$.predictions[0].pointsAwarded").value(10));
     }
 
@@ -242,8 +234,9 @@ class FanPredictionApiIntegrationTest extends MatchIntegrationTestSupport {
         inningsRepository.saveAndFlush(innings);
 
         mockMvc.perform(post("/api/matches/demo/predictions")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + fanToken)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(requestJson(PARTICIPANT_ID, 1, 0, 0, true)))
+                        .content(requestJson(1, 0, 0, true)))
                 .andExpect(status().isOk());
 
         simulationService.recordDelivery(
@@ -260,7 +253,7 @@ class FanPredictionApiIntegrationTest extends MatchIntegrationTestSupport {
         );
 
         mockMvc.perform(get("/api/matches/demo/predictions/results")
-                        .param("participantId", PARTICIPANT_ID))
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + fanToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.predictions[0].resolved").value(true))
                 .andExpect(jsonPath("$.predictions[0].actualRuns").value(3))
@@ -296,15 +289,17 @@ class FanPredictionApiIntegrationTest extends MatchIntegrationTestSupport {
     }
 
     @Test
-    void handlesMissingMatchesAndInvalidPredictionRequests() throws Exception {
-        mockMvc.perform(get("/api/matches/missing/predictions/open")
-                        .param("participantId", PARTICIPANT_ID))
+    void handlesMissingMatchesAndAuthAndInvalidPredictionRequests() throws Exception {
+        mockMvc.perform(get("/api/matches/missing/predictions/open"))
                 .andExpect(status().isNotFound());
 
         mockMvc.perform(post("/api/matches/demo/predictions")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(requestJson("not-a-local-participant", 1, 0, 10, true)))
-                .andExpect(status().isBadRequest());
+                        .content("{\"innings\":1,\"over\":0,\"bucket\":\"0-5\"}"))
+                .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(get("/api/matches/demo/predictions/results"))
+                .andExpect(status().isUnauthorized());
     }
 
     @Test
@@ -387,8 +382,7 @@ class FanPredictionApiIntegrationTest extends MatchIntegrationTestSupport {
         match.setResult("Match tied");
         matchRepository.saveAndFlush(match);
 
-        mockMvc.perform(get("/api/matches/demo/predictions/open")
-                        .param("participantId", PARTICIPANT_ID))
+        mockMvc.perform(get("/api/matches/demo/predictions/open"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.open").value(false))
                 .andExpect(jsonPath("$.message", containsString("match is complete")));
@@ -397,41 +391,47 @@ class FanPredictionApiIntegrationTest extends MatchIntegrationTestSupport {
     @Test
     void acceptsRequiredNamedBucketContractAndRejectsInvalidBuckets() throws Exception {
         mockMvc.perform(post("/api/matches/demo/predictions")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + fanToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"innings\":1,\"over\":0,\"bucket\":\"11+\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.predictedRunBucket").value(2));
 
         mockMvc.perform(post("/api/matches/demo/predictions")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + fanToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"innings\":1,\"over\":0,\"bucket\":\"unknown\"}"))
                 .andExpect(status().isBadRequest());
 
         mockMvc.perform(post("/api/matches/demo/predictions")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + fanToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"innings\":1,\"over\":0,\"bucket\":\"0-5\",\"predictedRunBucket\":2}"))
                 .andExpect(status().isBadRequest());
     }
 
-    private String requestJson(
-            String participantId,
-            int innings,
-            int overNumber,
-            int predictedRunBucket,
-            boolean wicketInOver
-    ) {
-        return "{\"participantId\":\"" + participantId
-                + "\",\"innings\":" + innings
+    private String requestJson(int innings, int overNumber, int predictedRunBucket, boolean wicketInOver) {
+        return "{\"innings\":" + innings
                 + ",\"overNumber\":" + overNumber
                 + ",\"predictedRunBucket\":" + predictedRunBucket
                 + ",\"wicketInOver\":" + wicketInOver + "}";
     }
 
-    private void submitBucket(String participantId, int overNumber, int bucket) throws Exception {
+    private void submitBucket(String token, int overNumber, int bucket) throws Exception {
         mockMvc.perform(post("/api/matches/demo/predictions")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(requestJson(participantId, 1, overNumber, bucket, false)))
+                        .content(requestJson(1, overNumber, bucket, false)))
                 .andExpect(status().isOk());
+    }
+
+    private String signupAndGetToken(String email, String password, String name) throws Exception {
+        MvcResult result = mockMvc.perform(post("/api/auth/signup")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"" + email + "\",\"password\":\"" + password + "\",\"name\":\"" + name + "\"}"))
+                .andExpect(status().isCreated())
+                .andReturn();
+        return objectMapper.readTree(result.getResponse().getContentAsString()).path("token").asText();
     }
 
     private void saveLeaderboardEntry(

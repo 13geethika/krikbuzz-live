@@ -34,7 +34,8 @@ public class ApiCorsConfig implements WebMvcConfigurer {
         registry.addMapping("/api/**")
                 .allowedOrigins(allowedOrigins)
                 .allowedMethods("GET", "POST", "OPTIONS")
-                .allowedHeaders("Accept", "Content-Type")
+                .allowedHeaders("Accept", "Content-Type", "Authorization")
+                .exposedHeaders("Retry-After")
                 .maxAge(3600);
     }
 }

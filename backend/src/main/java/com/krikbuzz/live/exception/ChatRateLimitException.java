@@ -2,7 +2,19 @@ package com.krikbuzz.live.exception;
 
 public class ChatRateLimitException extends RuntimeException {
 
+    private final long retryAfterSeconds;
+
     public ChatRateLimitException() {
-        super("Chat rate limit exceeded. Wait before posting again.");
+        this(10);
+    }
+
+    public ChatRateLimitException(long retryAfterSeconds) {
+        super("Chat rate limit exceeded (5 messages per 10 seconds). Wait "
+                + Math.max(1, retryAfterSeconds) + " seconds before posting again.");
+        this.retryAfterSeconds = Math.max(1, retryAfterSeconds);
+    }
+
+    public long getRetryAfterSeconds() {
+        return retryAfterSeconds;
     }
 }

@@ -5,6 +5,15 @@ export async function fetchMatches(signal) {
   return response.data
 }
 
+export async function simulateNextDelivery(matchId, signal) {
+  const response = await apiClient.post(
+    `/matches/${encodeURIComponent(matchId)}/simulate`,
+    null,
+    { signal },
+  )
+  return response.data
+}
+
 export async function fetchMatchBalls(matchId, cursor = 0, limit = 20, signal) {
   const response = await apiClient.get(
     `/matches/${encodeURIComponent(matchId)}/balls`,
@@ -30,10 +39,10 @@ export async function askMatch(matchId, question, signal) {
   return response.data
 }
 
-export async function fetchOpenPrediction(matchId, participantId, signal) {
+export async function fetchOpenPrediction(matchId, signal) {
   const response = await apiClient.get(
     `/matches/${encodeURIComponent(matchId)}/predictions/open`,
-    { params: { participantId }, signal },
+    { signal },
   )
   return response.data
 }
@@ -47,10 +56,10 @@ export async function submitPrediction(matchId, prediction, signal) {
   return response.data
 }
 
-export async function fetchPredictionResults(matchId, participantId, signal) {
+export async function fetchPredictionResults(matchId, signal) {
   const response = await apiClient.get(
     `/matches/${encodeURIComponent(matchId)}/predictions/results`,
-    { params: { participantId }, signal },
+    { signal },
   )
   return response.data
 }
@@ -89,3 +98,11 @@ export async function replyToMatchDiscussionMessage(matchId, messageId, message,
   return response.data
 }
 
+export async function postMatchChatMessage(matchId, text, signal) {
+  const response = await apiClient.post(
+    `/matches/${encodeURIComponent(matchId)}/chat`,
+    { text },
+    { signal },
+  )
+  return response.data
+}

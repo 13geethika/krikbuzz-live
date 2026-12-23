@@ -1,3 +1,4 @@
+import { Link, useLocation } from 'react-router-dom'
 import useMatchDiscussion from '../hooks/useMatchDiscussion.js'
 
 function formatTimestamp(value) {
@@ -11,21 +12,24 @@ export default function MatchDiscussionPanel({
   discussionEvents = [],
   enabled = true,
 }) {
+  const location = useLocation()
+  const fromPath = `${location.pathname}${location.search}`
   const {
     content,
     displayedMessages,
     error,
     hasOlder,
     handleSubmit,
+    isAuthenticated,
     loading,
     loadingOlder,
     loadOlder,
-    participant,
     replyTarget,
     retry,
     setContent,
     setReplyTarget,
     submitting,
+    user,
   } = useMatchDiscussion({ matchId, connectionStatus, discussionEvents, enabled })
 
   return (
@@ -35,12 +39,16 @@ export default function MatchDiscussionPanel({
         <span>{connectionStatus === 'connected' ? 'Live' : 'REST recovery active'}</span>
       </div>
       <p className="match-discussion-intro">
-        Playing as <strong>Local demo participant</strong>
-        {participant.id && <span> · {participant.id.slice(-6)}</span>}
-        {' '}· Messages remain open after the match ends.
+        {isAuthenticated ? (
+          <>
+            Chatting as <strong>{user.name}</strong>
+            {' '}· Rate limit: 5 messages per 10 seconds · AI moderation active.
+          </>
+        ) : (
+          'Live fan chat · Sign in to post messages or reply.'
+        )}
       </p>
 
-      {participant.error && <p className="match-discussion-error" role="alert">{participant.error}</p>}
       {error && (
         <div className="match-discussion-error" role="alert">
           <p>{error}</p>
@@ -50,29 +58,41 @@ export default function MatchDiscussionPanel({
         </div>
       )}
 
-      {replyTarget && (
-        <div className="discussion-replying">
-          <span>Replying to {replyTarget.displayName}</span>
-          <button type="button" onClick={() => setReplyTarget(null)}>Cancel</button>
+      {isAuthenticated ? (
+        <>
+          {replyTarget && (
+            <div className="discussion-replying">
+              <span>Replying to {replyTarget.displayName}</span>
+              <button type="button" onClick={() => setReplyTarget(null)}>Cancel</button>
+            </div>
+          )}
+          <form className="discussion-composer" onSubmit={handleSubmit}>
+            <label className="visually-hidden" htmlFor={`discussion-input-${matchId}`}>Your message</label>
+            <textarea
+              id={`discussion-input-${matchId}`}
+              value={content}
+              maxLength={500}
+              rows={3}
+              placeholder="Share a thought about the match…"
+              onChange={(event) => setContent(event.target.value)}
+            />
+            <div className="discussion-composer-footer">
+              <span>{content.length}/500</span>
+              <button type="submit" disabled={!content.trim() || submitting}>
+                {submitting ? 'Posting…' : replyTarget ? 'Post reply' : 'Post message'}
+              </button>
+            </div>
+          </form>
+        </>
+      ) : (
+        <div className="auth-callout">
+          <span>Sign in as a fan or admin to join the live chat.</span>
+          <div className="auth-callout__actions">
+            <Link className="button button--quiet" to="/login" state={{ from: fromPath }}>Sign in</Link>
+            <Link className="button button--accent" to="/signup" state={{ from: fromPath }}>Create account</Link>
+          </div>
         </div>
       )}
-      <form className="discussion-composer" onSubmit={handleSubmit}>
-        <label className="visually-hidden" htmlFor={`discussion-input-${matchId}`}>Your message</label>
-        <textarea
-          id={`discussion-input-${matchId}`}
-          value={content}
-          maxLength={500}
-          rows={3}
-          placeholder="Share a thought about the match…"
-          onChange={(event) => setContent(event.target.value)}
-        />
-        <div className="discussion-composer-footer">
-          <span>{content.length}/500</span>
-          <button type="submit" disabled={!participant.id || !content.trim() || submitting}>
-            {submitting ? 'Posting…' : replyTarget ? 'Post reply' : 'Post message'}
-          </button>
-        </div>
-      </form>
 
       {loading && displayedMessages.length === 0 && (
         <p className="match-discussion-state" role="status">Loading discussion…</p>
@@ -102,13 +122,15 @@ export default function MatchDiscussionPanel({
                 <p className="discussion-parent">Replying to {message.parentDisplayName}</p>
               )}
               <p className="discussion-message-content">{message.content}</p>
-              <button
-                type="button"
-                className="discussion-reply-button"
-                onClick={() => setReplyTarget(message)}
-              >
-                Reply
-              </button>
+              {isAuthenticated && (
+                <button
+                  type="button"
+                  className="discussion-reply-button"
+                  onClick={() => setReplyTarget(message)}
+                >
+                  Reply
+                </button>
+              )}
             </li>
           ))}
         </ol>
