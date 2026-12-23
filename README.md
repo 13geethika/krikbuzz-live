@@ -121,7 +121,7 @@ krikbuzz-live/
 
 ### Phase 4 — implemented; live Gemini verification pending
 
-- Important persisted events (boundaries, wickets, innings completion and match results) trigger concise commentary generation asynchronously after the scoring transaction commits.
+- Every persisted delivery triggers concise commentary generation asynchronously after the scoring transaction commits. Innings completion and match results also produce commentary.
 - Commentary is stored with its match, delivery sequence, over/ball context, event type and source. A database uniqueness constraint and in-process deduplication prevent duplicate event rows.
 - Gemini is an optional backend provider. If disabled, unconfigured or unavailable, verified-data deterministic commentary is stored instead. Generated numeric claims not present in the supplied match context are rejected in favor of fallback text.
 - `GET /api/matches/{id}/commentary?limit=20` returns bounded, newest-first commentary. Newly persisted entries are also sent through the existing match WebSocket.
@@ -166,7 +166,7 @@ krikbuzz-live/
 - The demo match keeps ID `demo`, rolls over to new cycles after a completed result, preserves completed innings and deliveries, and advances the sequence across cycle boundaries. Startup leaves a live cycle intact and starts a fresh cycle when persisted state is terminal.
 - Live deliveries use `/ws?matchId=demo&since=<seq>` and serialize as `{ "type": "ball", "matchId": "...", "seq": 123, "delivery": { ... }, "score": { ... } }`. Persisted replay is sequence-ordered and drains events created while replay runs before switching to live delivery. Replay `score` is null; clients reconcile score snapshots through REST.
 - `GET /api/matches/{id}/balls?since=<seq>` keeps the exclusive sequence cursor and returns `{ "balls": [...] }` plus the existing pagination metadata.
-- `POST /api/matches/{id}/chat` accepts `{ "text": "..." }`; existing discussion posts and replies are also moderated. This is a simple keyword filter and in-memory per-client limiter, not production moderation or a distributed limit.
+- `POST /api/matches/{id}/chat` accepts `{ "text": "..." }`; existing discussion posts and replies are also moderated. Optional Gemini moderation supplements the local phrase filter. The in-memory limiter remains per process.
 - Predictions use the three required run buckets, close when the target over begins, and award 10 exact / 3 adjacent / 0 otherwise. Persisted delivery rows resolve windows and publish results to the live event stream.
 - Commentary and Ask use persisted match context. Generated and deterministic commentary sources are explicitly distinguished. Ask the Match returns an unavailable-statistic answer for currently unsupported venue/player statistics. Gemini has only been exercised via mocked/local provider behavior; no live Gemini response or key was available for verification.
 - H2 coverage now includes multi-cycle rollover/restart behavior, REST contract boundaries, prediction bucket scoring, chat 422/429 responses, WebSocket replay/reconnect and a 50-subscriber fanout test. The latest full-suite run measured **67 ms** from delivery recording until all 50 connected local clients received the event; this is a single local test observation, not a production latency guarantee.
@@ -284,6 +284,8 @@ The API listens on the hosting platform's `PORT` when present, then `SERVER_PORT
 To start a fresh demo without deleting existing data, configure a new ID and restart the backend, for example `$env:DEMO_MATCH_ID = 'demo-run-20260601'`. IDs must be `demo` or start with `demo-` and contain only letters, digits, underscores or hyphens. The previous live demo is marked `ARCHIVED`; persisted match, innings and delivery records remain available. Use a different unique suffix for each new run.
 
 Delivery commentary and deterministic fallback are enabled by default. Ask the Match uses deterministic answers unless Gemini is enabled. Set `GEMINI_AI_ENABLED=true` and `GEMINI_API_KEY` in `backend/.env` or the backend process environment to enable Gemini for Ask the Match. Set `AI_COMMENTARY_ENABLED=true` as well if Gemini-generated commentary is wanted. Never put the key in `frontend/.env` or a `VITE_*` variable. `GEMINI_MODEL` may select another supported model. Set `COMMENTARY_GENERATION_ENABLED=false` to suspend automatic commentary generation while retaining the read API.
+
+Set `AI_MODERATION_ENABLED=true` and `GEMINI_API_KEY` on the backend to send chat messages to Gemini for content classification. If the provider is unavailable, the local phrase filter remains active. Live Gemini moderation requires a configured key and has not been verified against the external service.
 
 Disable simulation for a local session by setting `SIMULATOR_ENABLED=false`. The API remains available, but there is no endpoint to manually add deliveries.
 
@@ -411,6 +413,7 @@ The MySQL account needs the DDL privileges for Flyway to create the match, deliv
 | `WEBSOCKET_ALLOWED_ORIGINS` | Backend | Comma-separated browser origins allowed to connect to WebSockets | `http://localhost:5173,http://127.0.0.1:5173` |
 | `COMMENTARY_GENERATION_ENABLED` | Backend | Enable after-commit commentary processing and deterministic fallback | `true` |
 | `AI_COMMENTARY_ENABLED` | Backend | Allow Gemini-generated event commentary | `false` |
+| `AI_MODERATION_ENABLED` | Backend | Enable Gemini chat content classification | `false` |
 | `GEMINI_AI_ENABLED` | Backend | Allow Gemini answers for Ask the Match | `false` |
 | `GEMINI_API_KEY` | Backend | Server-side Gemini API key; never expose through `VITE_*` | Set locally when enabling AI |
 | `GEMINI_MODEL` | Backend | Gemini model name used by the provider | `gemini-2.5-flash` |

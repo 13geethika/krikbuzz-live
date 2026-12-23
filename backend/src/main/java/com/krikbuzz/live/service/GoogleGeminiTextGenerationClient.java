@@ -27,11 +27,12 @@ public class GoogleGeminiTextGenerationClient implements GeminiTextGenerationCli
             ObjectMapper objectMapper,
             @Value("${app.ai.gemini.enabled:false}") boolean geminiEnabled,
             @Value("${app.ai.commentary.enabled:false}") boolean commentaryEnabled,
+            @Value("${app.ai.moderation.enabled:false}") boolean moderationEnabled,
             @Value("${app.ai.gemini.api-key:}") String apiKey,
             @Value("${app.ai.gemini.model:gemini-2.5-flash}") String model
     ) {
         this.objectMapper = objectMapper;
-        this.enabled = geminiEnabled || commentaryEnabled;
+        this.enabled = geminiEnabled || commentaryEnabled || moderationEnabled;
         this.apiKey = apiKey;
         this.model = model;
         this.httpClient = HttpClient.newBuilder()

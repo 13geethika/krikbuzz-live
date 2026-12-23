@@ -2,6 +2,7 @@ package com.krikbuzz.live.service;
 
 import com.krikbuzz.live.exception.ChatRateLimitException;
 import com.krikbuzz.live.exception.ModeratedChatException;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.time.Clock;
@@ -24,19 +25,22 @@ public class ChatModerationService {
     );
 
     private final Clock clock;
+    private final GeminiChatModerator aiModerator;
     private final Map<String, RateWindow> rateWindows = new ConcurrentHashMap<>();
 
-    public ChatModerationService() {
-        this(Clock.systemUTC());
+    @Autowired
+    public ChatModerationService(GeminiChatModerator aiModerator) {
+        this(Clock.systemUTC(), aiModerator);
     }
 
-    ChatModerationService(Clock clock) {
+    ChatModerationService(Clock clock, GeminiChatModerator aiModerator) {
         this.clock = clock;
+        this.aiModerator = aiModerator;
     }
 
     public void validateAndConsume(String clientKey, String text) {
         String normalized = text.toLowerCase(Locale.ROOT);
-        if (ABUSIVE_THREAT.matcher(normalized).find()) {
+        if (ABUSIVE_THREAT.matcher(normalized).find() || aiModerator.isAbusive(text)) {
             throw new ModeratedChatException();
         }
 
