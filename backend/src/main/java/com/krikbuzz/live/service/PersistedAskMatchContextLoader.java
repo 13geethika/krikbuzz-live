@@ -44,10 +44,11 @@ public class PersistedAskMatchContextLoader implements AskMatchContextLoader {
         Match match = matchRepository.findById(matchId)
                 .orElseThrow(() -> new MatchNotFoundException(matchId));
 
+        int cycle = match.getCurrentCycle();
         String battingTeam = match.getCurrentInnings() % 2 == 1 ? match.getTeam1() : match.getTeam2();
         String bowlingTeam = match.getCurrentInnings() % 2 == 1 ? match.getTeam2() : match.getTeam1();
         List<MatchInnings> matchInnings = inningsRepository
-                .findByMatch_IdAndCycleNumberOrderByInningsNumberAsc(matchId, match.getCurrentCycle());
+                .findByMatch_IdAndCycleNumberOrderByInningsNumberAsc(matchId, cycle);
         MatchInnings currentInnings = matchInnings.stream()
                 .filter(innings -> innings.getInningsNumber() == match.getCurrentInnings())
                 .findFirst()
@@ -74,15 +75,24 @@ public class PersistedAskMatchContextLoader implements AskMatchContextLoader {
                 ))
                 .toList();
         List<AskMatchContext.DeliveryFact> recentDeliveries = deliveryRepository
-                .findTop10ByMatch_IdAndCycleNumberOrderBySeqDesc(matchId, match.getCurrentCycle()).stream()
+                .findTop10ByMatch_IdAndCycleNumberOrderBySeqDesc(matchId, cycle).stream()
                 .sorted(Comparator.comparingLong(BallDelivery::getSeq))
                 .map(this::toDeliveryFact)
+                .toList();
+        List<AskMatchContext.BatterScoreFact> batterScores = deliveryRepository
+                .summarizeBatsmanRuns(matchId, cycle).stream()
+                .map(row -> new AskMatchContext.BatterScoreFact(
+                        row.getInnings(),
+                        row.getBatsman(),
+                        row.getBatRuns()
+                ))
                 .toList();
 
         return new AskMatchContext(
                 match.getMatchName(),
                 match.getStatus().name(),
                 match.getResult(),
+                cycle,
                 match.getCurrentInnings(),
                 battingTeam,
                 bowlingTeam,
@@ -99,7 +109,8 @@ public class PersistedAskMatchContextLoader implements AskMatchContextLoader {
                 scoringService.formatOvers(ballsRemaining),
                 requiredRunRate,
                 inningsFacts,
-                recentDeliveries
+                recentDeliveries,
+                batterScores
         );
     }
 

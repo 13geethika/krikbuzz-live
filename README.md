@@ -24,8 +24,8 @@ Cricket fans often follow scores, context and community across separate experien
 | Backend | Java 17+, Spring Boot, Spring Web, Spring Data JPA, Bean Validation, Maven |
 | Database | MySQL 8+, Flyway schema migrations |
 | Backend tests | JUnit, Spring Boot Test, Mockito, H2 test profile |
-| Integrations | Spring WebSocket, Google Gemini API (optional, server-side) |
-| Planned integrations | JWT authentication |
+| Integrations | Spring Security, HS256 Bearer JWT, Spring WebSocket, Google Gemini API (optional, server-side) |
+| Planned integrations | Redis pub/sub & distributed rate limiting for multi-instance scaling |
 
 ## Project structure
 
@@ -172,19 +172,19 @@ krikbuzz-live/
 - H2 coverage now includes multi-cycle rollover/restart behavior, REST contract boundaries, prediction bucket scoring, chat 422/429 responses, WebSocket replay/reconnect and a 50-subscriber fanout test. The latest full-suite run measured **67 ms** from delivery recording until all 50 connected local clients received the event; this is a single local test observation, not a production latency guarantee.
 - Live MySQL execution of V6 and external deployment have not been verified in this work. Do not apply V6 to the existing database without a backup and a disposable-schema migration test.
 
-### Round 2 requirement matrix
+### Round 2 requirement matrix (original M1–M7 numbering)
 
-The supplied Round 2 brief groups its requirements into seven main areas; this matrix maps M1–M7 to those areas. Status describes evidence from this workspace, not a production deployment.
+Status reflects verified evidence in this workspace, not unverified live cloud checks.
 
-| Requirement | Status | Evidence | Outstanding work |
+| Requirement | Status | Evidence | Remaining / production verification |
 | --- | --- | --- | --- |
-| M1 — Always-live demo | Partial | Two successive complete cycles, rollover and sequence continuity are exercised by `MatchApiIntegrationTest`; startup repair/restart behavior is covered by `LegacyDemoMatchStateRepairServiceTest` and `DemoMatchServiceTest`. | A timed three-second scheduler run, a persisted MySQL restart, and V6 migration behavior have not been verified. |
-| M2 — Realtime contract | Partial | `MatchLiveTransportIntegrationTest` checks ordered replay, reconnect/live delivery, multiple subscribers and one local 50-client fanout measurement. `matchUpdates.test.js` checks duplicate, out-of-order and recovery merging. | No deterministic integration test forces a delivery commit inside the replay loop; multi-client behavior was tested only in-process, not on a deployed socket service. |
-| M3 — Ball history | Complete (H2 contract) | `MatchApiIntegrationTest` checks the `{ "balls": [...] }` envelope, empty history, exclusive `since` boundaries and sequence ordering. | The endpoint and cursor have not been verified against a live MySQL deployment. |
-| M4 — Chat contract | Partial | `MatchDiscussionApiIntegrationTest` checks persisted posting/replies and shared moderation; the chat API checks request shape, HTTP 422 moderation and HTTP 429 limiting. | Moderation is a narrow phrase filter and the limiter is in-memory/per-process; authenticated identities, robust moderation and distributed throttling remain outstanding. |
-| M5 — Predictions and leaderboard | Complete (H2 contract) | `FanPredictionApiIntegrationTest` checks bucket boundaries, exact/adjacent scoring, submission deadlines, duplicates, illegal deliveries, completed-over resolution and leaderboard ranking. | Participants are client-supplied local demo IDs; authenticated ownership and production anti-abuse controls are not implemented. |
-| M6 — AI features | Partial | `CommentaryApiIntegrationTest` checks persisted-event commentary, duplicate suppression, deterministic fallback and completed-cycle result context. Ask tests cover known persisted facts and unavailable statistics. | Gemini has not been called with a live key; provider quality/latency and MySQL persistence are unverified. |
-| M7 — Frontend refinements | Partial | Frontend tests cover the live-first dashboard, score rendering, prediction interaction and synchronization states; lint and production build pass. | No post-change browser/responsive run was performed for this Round 2 update; desktop/mobile behavior with a running backend remains to be manually confirmed. |
+| M1 — Auth and roles | Complete (H2 + specialist review) | `SecurityConfig`, `JwtService`, `JwtAuthenticationFilter`, `AuthService`, `AuthController`, `AdminUserInitializer`, `V7__create_users_and_auth.sql`. `AuthAndRoleApiIntegrationTest` verifies BCrypt hashing, `fan` default role (ignoring `"role":"admin"`), `409` duplicate email, `401` invalid credentials/expired/tampered/`alg:none`/trailing-dot tokens, case-insensitive `bearer` header, BCrypt 72-byte `400` validation, and `POST /api/matches/{id}/simulate` (`401` unauth, `403` fan, `200` admin, `409` non-live, `404` missing). Frontend landing page, `/login`, `/signup`, `RequireAuth`, role badges, and admin-only simulation control. | Ensure `JWT_SECRET` (32+ bytes), `ADMIN_EMAIL`, and `ADMIN_PASSWORD` are set in Railway; verify V7 migration on an isolated MySQL database. See security tradeoffs below (stateless 24h JWT claims; auth endpoint throttling). |
+| M2 — Live scoreboard | Complete (H2 + unit) | `CricketScoringServiceTest`, `MatchSimulationServiceTest`, `DemoPlayerRotationServiceTest`, and `MatchApiIntegrationTest` verify runs, extras (wides, no-balls, byes, leg-byes), wickets, legal overs (`legalBalls / 6 . legalBalls % 6`), run rate, innings transitions, ties, chases, two-cycle demo rollover with monotonic sequence, and `GET /api/matches` + `GET /api/matches/{id}/balls?since=<seq>`. Dashboard and match centre read the same `useMatchData` stream. | Timed 3-second scheduler run against a live MySQL instance and restart persistence check on Railway. |
+| M3 — WebSocket replay | Complete (local H2/embedded WS) | `MatchLiveTransportIntegrationTest` verifies ordered sequence replay on `/ws?matchId={id}&since={seq}` before live deliveries, reconnect catch-up from last confirmed sequence, and 50 concurrent local subscribers (**26 ms** measured fanout latency in the latest full run). `matchUpdates.test.js` verifies duplicate/out-of-order/recovery merging. | Verify 50 concurrent WebSocket clients against the deployed HTTPS/WSS Railway URL; Redis pub/sub needed before scaling beyond 1 replica. |
+| M4 — Predictions and leaderboard | Complete (H2 contract) | `FanPredictionApiIntegrationTest` verifies buckets `0-5`, `6-10`, and `11+`, submission deadline locking under match-row lock, duplicate prevention, illegal deliveries in over totals, early innings resolution, `10` exact / `3` adjacent / `0` other scoring, deterministic leaderboard ranking, and authenticated ownership (`user.participantId()`). | Verify end-to-end across a live cycle transition on Railway/MySQL. |
+| M5 — Fan chat | Complete (H2 + unit + specialist review) | `ChatModerationServiceTest`, `GeminiChatModeratorTest`, and `MatchDiscussionApiIntegrationTest` verify per-user **5 messages per 10 seconds** sliding window with `Retry-After` on HTTP `429`, concurrent burst enforcement (`5` allowed / `5` limited), skipping Gemini when already rate-limited, match/parent check before consuming slots, NFKC/leetspeak/repeat local moderation (`422`), mocked Gemini AI moderation (`422`) and provider-failure fallback, zero slot consumption on `400`/`422`, persistence, `AFTER_COMMIT` WebSocket broadcast, and contiguous recovery cursor fix in `useMatchDiscussion.js`. | Single-instance in-memory limiter (not shared across replicas); live Gemini moderation key/latency check remains unverified against Google's API. |
+| M6 — AI features | Complete (H2 + mocked provider) | `CommentaryGenerationServiceTest` and `CommentaryApiIntegrationTest` verify async after-commit commentary for every delivery (including extras and wickets), idempotency, numeric-claim guardrail, and deterministic fallback. `AskMatchServiceTest` and `AskMatchApiIntegrationTest` verify `"Who is the top scorer?"` from persisted `ball_deliveries` (`SUM(runs)` off the bat, excluding extras, scoped to `cycleNumber` and `innings`), ties, zero bat runs, missing data, case-insensitive refusal of unsupported stats (`venue`, `strike rate`, etc.), unverified-number rejection, and provider-failure fallback. Frontend labels clearly distinguish `Live Gemini AI` from `Deterministic fallback`. | Live Gemini API calls (`GEMINI_AI_ENABLED`, `AI_COMMENTARY_ENABLED`, `AI_MODERATION_ENABLED`) require a live API key and have not been exercised against Google's servers in this workspace. |
+| M7 — Product quality | Complete (automated checks) | Responsive landing page, auth-gated routes, simplified header (`Dashboard` + `Explore matches`), removed bottom backend health widget, loading/empty/error states, `aria-live` score & Q&A updates, keyboard tabs, `React.lazy` + `Suspense`, and route/panel error boundaries. Verified via `oxlint` (**0 warnings, 0 errors**), **22/22** Node unit tests, **15/15** Vitest UI tests, and Vite production build. | Perform a manual incognito desktop + mobile browser pass on the deployed Vercel + Railway links. |
 
 ### Phase 8 — Workflow verification
 
@@ -385,7 +385,8 @@ The MySQL account needs the DDL privileges for Flyway to create the match, deliv
 | `match_innings` | Persisted score and completion/result state for each innings |
 | `ball_deliveries` | Every delivery, including illegal deliveries; each row references a match |
 | `match_commentary` | Event-triggered commentary associated with a persisted delivery sequence |
-| `fan_participants` | Local demo participant identifiers and display labels (not authenticated accounts) |
+| `app_users` | Authenticated user accounts (`email`, BCrypt `password_hash`, `name`, `role` `FAN`/`ADMIN`, linked `participant_id`) |
+| `fan_participants` | Participant display names and IDs linked to `app_users` (plus legacy demo IDs) |
 | `match_predictions` | Per-participant innings/over predictions and their persisted resolution/points |
 | `match_leaderboard_entries` | Per-match points and accuracy counters used to rank participants |
 | `match_discussion_messages` | Match-scoped messages and replies with participant, parent-message and timestamp references |
@@ -411,6 +412,11 @@ The MySQL account needs the DDL privileges for Flyway to create the match, deliv
 | `DEMO_INNINGS_LIMIT` | Backend | Demo innings count (1–2) | `2` |
 | `DEMO_MATCH_ID` | Backend | Match ID used to initialize/simulate the demo (`demo` or `demo-*`) | `demo` |
 | `WEBSOCKET_ALLOWED_ORIGINS` | Backend | Comma-separated browser origins allowed to connect to WebSockets | `http://localhost:5173,http://127.0.0.1:5173` |
+| `JWT_SECRET` | Backend | HS256 signing key (at least 32 bytes; required in production so tokens survive restarts) | Set in hosting secrets |
+| `JWT_EXPIRATION_SECONDS` | Backend | Access token lifetime in seconds | `86400` |
+| `ADMIN_EMAIL` | Backend | Optional bootstrap admin email (created idempotently on startup) | `admin@example.com` |
+| `ADMIN_PASSWORD` | Backend | Optional bootstrap admin password (8–72 UTF-8 bytes) | Set in hosting secrets |
+| `ADMIN_NAME` | Backend | Optional bootstrap admin display name | `Match Admin` |
 | `COMMENTARY_GENERATION_ENABLED` | Backend | Enable after-commit commentary processing and deterministic fallback | `true` |
 | `AI_COMMENTARY_ENABLED` | Backend | Allow Gemini-generated event commentary | `false` |
 | `AI_MODERATION_ENABLED` | Backend | Enable Gemini chat content classification | `false` |
@@ -427,7 +433,11 @@ Examples are provided in `backend/.env.example` and `frontend/.env.example`. The
 
 | Method | Path | Response |
 | --- | --- | --- |
-| `GET` | `/api/health` | `200 OK`, `{"status":"ok"}` |
+| `POST` | `/api/auth/signup` | Public | `201 Created`, `{ "token": "...", "user": {...} }`; always assigns `fan` role server-side (`409` duplicate email, `400` invalid or >72-byte password) |
+| `POST` | `/api/auth/login` | Public | `200 OK`, `{ "token": "...", "user": {...} }` (`401` invalid credentials) |
+| `GET` | `/api/auth/me` | Bearer token | Current authenticated user profile (`401` if missing/expired/invalid) |
+| `POST` | `/api/matches/{id}/simulate` | **Admin only** | Simulates next delivery (`401` unauth, `403` fan, `200` admin `BallResponse`, `409` non-live, `404` missing) |
+| `GET` | `/api/health` | Public | `200 OK`, `{"status":"ok"}` |
 | `GET` | `/api/matches` | Match summaries with score, format, target, result and persisted innings summaries |
 | `GET` | `/api/matches/{id}/balls?cursor={seq}&limit={n}` | Bounded page of deliveries after the exclusive cursor, plus `nextCursor` and `hasMore` |
 | `GET` | `/api/matches/{id}/balls?since={seq}` | Legacy exclusive sequence filter; page size defaults to 20 |
@@ -528,18 +538,19 @@ For manual runtime verification, start MySQL and Spring Boot, then run the examp
 - Gemini calls are made only by the optional backend provider when explicitly enabled and configured; otherwise event commentary is deterministic and uses persisted match facts.
 - Tests and runtime checks that could not be executed in this environment are explicitly identified below.
 
-## Known limitations
+## Latest verification results & known limitations
 
-- Round 2 local verification used Java 21.0.10: all 72 backend tests passed; all 22 Node unit tests and 12 rendered frontend tests passed; Oxlint and the Vite production build passed. The embedded WebSocket test measured 67 ms from delivery recording until 50 connected local clients received the event in the latest full-suite run. This is a local observation, not a production latency guarantee.
-- Flyway V6 was not applied to MySQL in this work. H2 tests disable Flyway, and the fresh-schema MySQL workflow has not been verified here. Back up existing data and use a disposable schema before validating V6.
-- Live Gemini provider calls and production deployment have not been verified. Tests use mocked providers and deterministic fallbacks.
-- Phase 10 deployment configuration is prepared but has not been deployed: no hosting account or domain is connected, and the local Docker engine is unavailable for building/running the image. Verify the container and health/WebSocket behavior in the selected host before release.
-- The production Dockerfile uses major-version Eclipse Temurin image tags rather than immutable image digests; pin and regularly update approved digests if container-image reproducibility is required.
-- The H2 profile uses Hibernate schema creation and disables Flyway; it does not replace the dedicated MySQL migration verification.
-- The simulator currently assumes one backend instance. Sequence uniqueness is enforced by MySQL, but coordinated multi-instance scheduling/sequence allocation requires a future distributed lock or database-backed allocator.
-- The demo uses a fixed local roster and simplified outcomes; it is not a complete cricket rules engine or production match data feed.
-- The current match API does not provide venue metadata, upcoming fixtures or individual player scorecards; the redesigned pages show explicit empty/unavailable states instead of placeholder records.
-- WebSockets are unauthenticated. Production must configure exact CORS/WebSocket origins and TLS, plus authentication/authorization before exposing write actions publicly.
-- Ask the Match conversation is held only in frontend memory and is lost when the page is reloaded. Gemini answers remain probabilistic; the deterministic fallback and verified score data are authoritative.
-- The local participant ID is not a secure identity; prediction ownership and leaderboard entries are suitable only for the local demo. Authentication and prize eligibility controls are not implemented.
-- Chat moderation is a small keyword filter plus a single-process in-memory limiter; it is not robust safety moderation, distributed throttling or abuse prevention.
+- **Backend (Java 21.0.10, H2 profile):** `.\mvnw.cmd -o test` — **89 / 89 tests passed** (`0` failures, `0` errors), including:
+  - `AuthAndRoleApiIntegrationTest` (signup/login, BCrypt, role escalation ignored, `alg:none`/trailing-dot/expired/tampered JWT rejected, `bearer` case-insensitivity, 72-byte password `400`, `/simulate` `401`/`403`/`200`/`409`/`404`).
+  - `ChatModerationServiceTest` & `GeminiChatModeratorTest` (5 messages / 10s sliding window, concurrent burst 5 allowed / 5 limited, Gemini skipped when rate-limited, NFKC/leetspeak/repeat obfuscations blocked with `422`, cricket phrases allowed, mocked AI `BLOCK` / provider-failure fallback).
+  - `MatchLiveTransportIntegrationTest` (ordered replay, reconnect recovery, and **50-subscriber local fanout latency: 26 ms**).
+  - `AskMatchServiceTest` & `AskMatchApiIntegrationTest` (top scorer from `SUM(runs)` off the bat excluding extras, scoped to `currentCycle` and `innings`, ties, zero bat runs, missing data, case-insensitive refusal of unsupported stats, unverified-number rejection, provider failure fallback).
+- **Frontend:** `npm run lint` (`oxlint`: **0 warnings, 0 errors** across 68 files), `npm test` (**22 / 22** Node unit tests + **15 / 15** Vitest UI tests), and `npm run build` (Vite production build succeeded in **793 ms**).
+- **MySQL migration IT (`-Pmysql-it`):** **Not executed in this local session** because no local MySQL server/CLI or disposable test schema is available here. Run `-Pmysql-it clean verify` against an isolated MySQL 8 database (or via the GitHub Actions workflow) to verify Flyway V1–V7.
+- **Production verification still required:** live Railway + Vercel incognito walkthrough, live 50-client WebSocket test against the deployed WSS URL, and live Gemini API call verification with a configured `GEMINI_API_KEY`.
+- **Documented security/scaling tradeoffs:**
+  - If `JWT_SECRET` is unset, `JwtService` generates an ephemeral key on startup with a warning (tokens invalidate on restart). Always set a 32+ byte `JWT_SECRET` in Railway.
+  - Stateless JWTs stay valid for `JWT_EXPIRATION_SECONDS` (default 24h) after a user deletion or role demotion (unlike `GET /api/auth/me`, which queries the DB).
+  - `/api/auth/login` and `/api/auth/signup` and `/api/matches/{id}/ask` do not yet have dedicated per-IP/per-user rate limiting.
+  - The ball simulator, WebSocket hub, and chat rate limiter are single-instance / in-memory; multi-instance scaling requires Redis pub/sub and a distributed limiter/sequence allocator.
+  - Gemini moderation fails open to the local filter if the provider returns an error or `finishReason=SAFETY` with empty text (logged as warnings).

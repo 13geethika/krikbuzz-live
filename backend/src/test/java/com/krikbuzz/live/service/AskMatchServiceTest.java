@@ -10,8 +10,8 @@ import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class AskMatchServiceTest {
 
@@ -37,6 +37,23 @@ class AskMatchServiceTest {
         assertTrue(capturedPrompt.get().contains("legal balls: 60"));
         assertTrue(capturedPrompt.get().contains("balls remaining: 60"));
         assertTrue(capturedPrompt.get().contains("10.2: 1 run"));
+        assertTrue(capturedPrompt.get().contains("Aarav Mehta 42"));
+    }
+
+    @Test
+    void rejectsGeminiAnswerWithUnverifiedNumbersAndFallsBack() {
+        AskMatchService service = new AskMatchService(
+                matchId -> knownContext(),
+                (prompt, temperature, maxTokens) -> Optional.of("Oliver Bennett scored 99 runs off 40 balls."),
+                new AskMatchFallback()
+        );
+
+        AskMatchResponse response = service.ask("demo", "Who is the top scorer?");
+
+        assertEquals(AskMatchSource.FALLBACK, response.source());
+        assertTrue(response.answer().contains("Oliver Bennett"));
+        assertTrue(response.answer().contains("31 runs"));
+        assertTrue(response.answer().contains("extras excluded"));
     }
 
     @Test
@@ -58,6 +75,44 @@ class AskMatchServiceTest {
     }
 
     @Test
+    void answersTopScorerWithInningsScopeTiesAndMissingData() {
+        AskMatchFallback fallback = new AskMatchFallback();
+        AskMatchContext context = knownContext();
+
+        String currentTop = fallback.answer(context, "Who is the top scorer?");
+        assertTrue(currentTop.contains("innings 2"));
+        assertTrue(currentTop.contains("cycle 2"));
+        assertTrue(currentTop.contains("Oliver Bennett"));
+        assertTrue(currentTop.contains("31 runs"));
+
+        String firstInningsTop = fallback.answer(context, "Who is the top scorer in innings 1?");
+        assertTrue(firstInningsTop.contains("innings 1"));
+        assertTrue(firstInningsTop.contains("Aarav Mehta"));
+        assertTrue(firstInningsTop.contains("42 runs"));
+
+        AskMatchContext tiedContext = contextWithBatters(List.of(
+                new AskMatchContext.BatterScoreFact(2, "Kabir Verma", 25),
+                new AskMatchContext.BatterScoreFact(2, "Oliver Bennett", 25),
+                new AskMatchContext.BatterScoreFact(2, "Aarav Mehta", 10)
+        ));
+        String tied = fallback.answer(tiedContext, "Who is the leading scorer?");
+        assertTrue(tied.contains("tie"));
+        assertTrue(tied.contains("Kabir Verma"));
+        assertTrue(tied.contains("Oliver Bennett"));
+        assertTrue(tied.contains("25 runs"));
+
+        AskMatchContext zeroBatRuns = contextWithBatters(List.of(
+                new AskMatchContext.BatterScoreFact(2, "Oliver Bennett", 0)
+        ));
+        assertTrue(fallback.answer(zeroBatRuns, "Who is the top scorer?")
+                .contains("No runs off the bat have been scored yet"));
+
+        AskMatchContext noDeliveries = contextWithBatters(List.of());
+        assertTrue(fallback.answer(noDeliveries, "Who is the top scorer?")
+                .contains("No deliveries have been recorded yet"));
+    }
+
+    @Test
     void answersSupportedQuestionsPreciselyWithoutGemini() {
         AskMatchFallback fallback = new AskMatchFallback();
         AskMatchContext context = knownContext();
@@ -74,7 +129,7 @@ class AskMatchServiceTest {
     }
 
     @Test
-    void answersUnavailableStatisticsExplicitlyWithoutCallingGemini() {
+    void refusesUnsupportedStatisticsRegardlessOfCaseWithoutCallingGemini() {
         AtomicReference<Boolean> providerCalled = new AtomicReference<>(false);
         AskMatchService service = new AskMatchService(
                 matchId -> knownContext(),
@@ -85,18 +140,32 @@ class AskMatchServiceTest {
                 new AskMatchFallback()
         );
 
-        AskMatchResponse response = service.ask("demo", "Who is the top scorer?");
+        AskMatchResponse venue = service.ask("demo", "What is the VENUE?");
+        assertEquals(AskMatchSource.FALLBACK, venue.source());
+        assertTrue(venue.answer().contains("venue"));
+        assertFalse(providerCalled.get());
 
-        assertEquals(AskMatchSource.FALLBACK, response.source());
-        assertTrue(response.answer().contains("player and innings statistics"));
+        AskMatchResponse strikeRate = service.ask("demo", "What is Oliver's strike rate?");
+        assertEquals(AskMatchSource.FALLBACK, strikeRate.source());
+        assertTrue(strikeRate.answer().contains("unavailable"));
         assertFalse(providerCalled.get());
     }
 
     private AskMatchContext knownContext() {
+        return contextWithBatters(List.of(
+                new AskMatchContext.BatterScoreFact(1, "Aarav Mehta", 42),
+                new AskMatchContext.BatterScoreFact(1, "Dev Nair", 18),
+                new AskMatchContext.BatterScoreFact(2, "Oliver Bennett", 31),
+                new AskMatchContext.BatterScoreFact(2, "Liam Carter", 24)
+        ));
+    }
+
+    private AskMatchContext contextWithBatters(List<AskMatchContext.BatterScoreFact> batterScores) {
         return new AskMatchContext(
                 "Harbor Hawks vs Summit Strikers",
                 "LIVE",
                 null,
+                2,
                 2,
                 "Summit Strikers",
                 "Harbor Hawks",
@@ -118,7 +187,8 @@ class AskMatchServiceTest {
                 ),
                 List.of(new AskMatchContext.DeliveryFact(
                         62, 2, 10, 2, "Oliver Bennett", "Arjun Nair", 1, 0, 1, false
-                ))
+                )),
+                batterScores
         );
     }
 }

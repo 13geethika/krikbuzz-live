@@ -75,7 +75,7 @@ public class AuthService {
     @Transactional(readOnly = true)
     public UserResponse getCurrentUser(AuthenticatedUser principal) {
         AppUser user = userRepository.findById(principal.id())
-                .orElseThrow(InvalidCredentialsException::new);
+                .orElseThrow(() -> new InvalidCredentialsException("Session is no longer valid."));
         return toUserResponse(user);
     }
 

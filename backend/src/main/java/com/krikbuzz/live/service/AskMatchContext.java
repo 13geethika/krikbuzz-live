@@ -2,11 +2,15 @@ package com.krikbuzz.live.service;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.stream.Collectors;
 
 public record AskMatchContext(
         String matchName,
         String status,
         String result,
+        int cycleNumber,
         int currentInnings,
         String battingTeam,
         String bowlingTeam,
@@ -23,14 +27,46 @@ public record AskMatchContext(
         String oversRemaining,
         BigDecimal requiredRunRate,
         List<InningsFact> innings,
-        List<DeliveryFact> recentDeliveries
+        List<DeliveryFact> recentDeliveries,
+        List<BatterScoreFact> batterScores
 ) {
+
+    public AskMatchContext(
+            String matchName,
+            String status,
+            String result,
+            int currentInnings,
+            String battingTeam,
+            String bowlingTeam,
+            int totalRuns,
+            int wickets,
+            int wicketsRemaining,
+            int legalBalls,
+            String overs,
+            int oversLimit,
+            BigDecimal currentRunRate,
+            Integer targetRuns,
+            Integer runsRequired,
+            int ballsRemaining,
+            String oversRemaining,
+            BigDecimal requiredRunRate,
+            List<InningsFact> innings,
+            List<DeliveryFact> recentDeliveries
+    ) {
+        this(
+                matchName, status, result, 1, currentInnings, battingTeam, bowlingTeam,
+                totalRuns, wickets, wicketsRemaining, legalBalls, overs, oversLimit,
+                currentRunRate, targetRuns, runsRequired, ballsRemaining, oversRemaining,
+                requiredRunRate, innings, recentDeliveries, List.of()
+        );
+    }
 
     public String verifiedFacts() {
         StringBuilder facts = new StringBuilder()
                 .append("Match: ").append(matchName)
                 .append("; status: ").append(status)
                 .append("; result: ").append(result == null ? "not decided" : result)
+                .append("; cycle: ").append(cycleNumber)
                 .append("; current innings: ").append(currentInnings)
                 .append("; batting team: ").append(battingTeam)
                 .append("; bowling team: ").append(bowlingTeam)
@@ -62,6 +98,17 @@ public record AskMatchContext(
                 facts.append(", result: ").append(inningsFact.result());
             }
         }
+        Map<Integer, List<BatterScoreFact>> byInnings = batterScores.stream()
+                .collect(Collectors.groupingBy(BatterScoreFact::innings, TreeMap::new, Collectors.toList()));
+        for (Map.Entry<Integer, List<BatterScoreFact>> entry : byInnings.entrySet()) {
+            String leaders = entry.getValue().stream()
+                    .map(score -> score.batsman() + " " + score.batRuns())
+                    .collect(Collectors.joining(", "));
+            facts.append("\nBatter runs off the bat (extras excluded), cycle ")
+                    .append(cycleNumber)
+                    .append(", innings ").append(entry.getKey())
+                    .append(": ").append(leaders);
+        }
         for (DeliveryFact delivery : recentDeliveries) {
             facts.append("\nDelivery in innings ").append(delivery.innings())
                     .append(" at ").append(delivery.overNumber()).append(".")
@@ -87,6 +134,13 @@ public record AskMatchContext(
     ) {
     }
 
+    public record BatterScoreFact(
+            int innings,
+            String batsman,
+            long batRuns
+    ) {
+    }
+
     public record DeliveryFact(
             long seq,
             int innings,
@@ -100,12 +154,12 @@ public record AskMatchContext(
             boolean wicket
     ) {
         public String summary() {
-                String deliveryDescription = wicket
-                        ? "wicket"
-                        : totalRuns + " run" + (totalRuns == 1 ? "" : "s");
-                String context = "Innings " + innings + ", " + overNumber + "." + ballNumber
-                        + ": " + deliveryDescription;
-                return context + " (" + batsman + " vs " + bowler + ")";
+            String deliveryDescription = wicket
+                    ? "wicket"
+                    : totalRuns + " run" + (totalRuns == 1 ? "" : "s");
+            String context = "Innings " + innings + ", " + overNumber + "." + ballNumber
+                    + ": " + deliveryDescription;
+            return context + " (" + batsman + " vs " + bowler + ")";
         }
     }
 }

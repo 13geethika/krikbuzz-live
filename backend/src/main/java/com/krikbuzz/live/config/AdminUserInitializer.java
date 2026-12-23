@@ -8,6 +8,8 @@ import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.stereotype.Component;
 
+import java.nio.charset.StandardCharsets;
+
 @Component
 public class AdminUserInitializer implements ApplicationRunner {
 
@@ -41,7 +43,15 @@ public class AdminUserInitializer implements ApplicationRunner {
             logger.warn("ADMIN_PASSWORD must be at least 8 characters; skipping admin user bootstrap.");
             return;
         }
-        boolean created = authService.ensureAdminUser(adminEmail, adminPassword, adminName);
+        if (adminPassword.getBytes(StandardCharsets.UTF_8).length > 72) {
+            logger.warn("ADMIN_PASSWORD exceeds BCrypt's 72-byte limit; skipping admin user bootstrap.");
+            return;
+        }
+        String safeName = (adminName == null || adminName.isBlank()) ? "Match Admin" : adminName.strip();
+        if (safeName.length() > 80) {
+            safeName = safeName.substring(0, 80);
+        }
+        boolean created = authService.ensureAdminUser(adminEmail, adminPassword, safeName);
         if (created) {
             logger.info("Bootstrapped admin account for {}.", adminEmail.strip());
         }

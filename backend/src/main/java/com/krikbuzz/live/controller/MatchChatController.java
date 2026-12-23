@@ -44,6 +44,7 @@ public class MatchChatController {
             @Valid @RequestBody ChatMessageRequest request,
             @AuthenticationPrincipal AuthenticatedUser user
     ) {
+        discussionService.verifyMessageTargetExists(matchId, null);
         moderationService.validateAndConsume("user:" + user.id(), request.text());
         return discussionService.postMessage(
                 matchId,

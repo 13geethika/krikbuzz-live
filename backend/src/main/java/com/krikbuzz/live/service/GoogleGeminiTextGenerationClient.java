@@ -53,9 +53,12 @@ public class GoogleGeminiTextGenerationClient implements GeminiTextGenerationCli
                     .putArray("parts")
                     .addObject()
                     .put("text", prompt);
-            requestBody.putObject("generationConfig")
+            ObjectNode generationConfig = requestBody.putObject("generationConfig")
                     .put("temperature", temperature)
                     .put("maxOutputTokens", maxOutputTokens);
+            if (temperature == 0.0 && model.startsWith("gemini-2.5")) {
+                generationConfig.putObject("thinkingConfig").put("thinkingBudget", 0);
+            }
 
             HttpRequest request = HttpRequest.newBuilder(endpoint())
                     .timeout(Duration.ofSeconds(8))
@@ -68,10 +71,11 @@ public class GoogleGeminiTextGenerationClient implements GeminiTextGenerationCli
                 throw new GeminiProviderException("Gemini returned HTTP " + response.statusCode() + ".");
             }
 
-            JsonNode text = objectMapper.readTree(response.body())
-                    .path("candidates").path(0).path("content").path("parts").path(0).path("text");
+            JsonNode candidate = objectMapper.readTree(response.body()).path("candidates").path(0);
+            JsonNode text = candidate.path("content").path("parts").path(0).path("text");
             if (!text.isTextual() || text.asText().isBlank()) {
-                throw new GeminiProviderException("Gemini returned no text.");
+                String finishReason = candidate.path("finishReason").asText("UNKNOWN");
+                throw new GeminiProviderException("Gemini returned no text (finishReason=" + finishReason + ").");
             }
             return Optional.of(text.asText().strip());
         } catch (InterruptedException exception) {

@@ -39,11 +39,12 @@ export default function useMatchDiscussion({
   const [loadingOlder, setLoadingOlder] = useState(false)
   const [hasOlder, setHasOlder] = useState(false)
   const [error, setError] = useState(null)
+  const [errorRecoverable, setErrorRecoverable] = useState(false)
   const [content, setContent] = useState('')
   const [replyTarget, setReplyTarget] = useState(null)
   const [submitting, setSubmitting] = useState(false)
   const [retryCount, setRetryCount] = useState(0)
-  const latestIdRef = useRef(0)
+  const syncedCursorRef = useRef(0)
   const recoveryRef = useRef(null)
   const initialLoadedRef = useRef(false)
   const connectionStatusRef = useRef(connectionStatus)
@@ -57,36 +58,43 @@ export default function useMatchDiscussion({
   )
 
   const mergeMessages = useCallback((incoming) => {
-    latestIdRef.current = Math.max(
-      latestIdRef.current,
+    setMessages((current) => mergeDiscussionMessages(current, incoming, Number.POSITIVE_INFINITY))
+  }, [])
+
+  const advanceSyncedCursor = useCallback((incoming) => {
+    syncedCursorRef.current = Math.max(
+      syncedCursorRef.current,
       ...incoming.map((message) => message.id),
       0,
     )
-    setMessages((current) => mergeDiscussionMessages(current, incoming, Number.POSITIVE_INFINITY))
   }, [])
 
   const loadLatest = useCallback(async (signal) => {
     try {
       const page = await fetchMatchDiscussion(matchId, { limit: PAGE_SIZE }, signal)
       if (signal?.aborted) return
-      mergeMessages(page.messages ?? [])
+      const incoming = page.messages ?? []
+      mergeMessages(incoming)
+      advanceSyncedCursor(incoming)
       initialLoadedRef.current = true
       setHasOlder(Boolean(page.hasMore))
       setError(null)
+      setErrorRecoverable(false)
       setLoading(false)
     } catch (loadError) {
       if (!signal?.aborted) {
         setError(getErrorMessage(loadError))
+        setErrorRecoverable(true)
         setLoading(false)
       }
     }
-  }, [matchId, mergeMessages])
+  }, [advanceSyncedCursor, matchId, mergeMessages])
 
   const recoverMissed = useCallback((signal) => {
     if (!initialLoadedRef.current) return Promise.resolve()
     const runRecovery = async () => {
       try {
-        let cursor = latestIdRef.current
+        let cursor = syncedCursorRef.current
         let hasMore = true
         while (hasMore && !signal?.aborted) {
           const page = await fetchMatchDiscussion(
@@ -98,16 +106,22 @@ export default function useMatchDiscussion({
           const incoming = page.messages ?? []
           if (incoming.length === 0) break
           mergeMessages(incoming)
+          advanceSyncedCursor(incoming)
           const nextCursor = page.nextCursor
           hasMore = Boolean(page.hasMore)
           if (hasMore && (!nextCursor || nextCursor <= cursor)) {
             throw new Error('Discussion recovery pagination made no progress.')
           }
           cursor = nextCursor ?? Math.max(cursor, ...incoming.map((message) => message.id))
+          syncedCursorRef.current = Math.max(syncedCursorRef.current, cursor)
         }
         setError(null)
+        setErrorRecoverable(false)
       } catch (recoveryError) {
-        if (!signal?.aborted) setError(getErrorMessage(recoveryError))
+        if (!signal?.aborted) {
+          setError(getErrorMessage(recoveryError))
+          setErrorRecoverable(true)
+        }
       }
     }
     const precedingRecovery = recoveryRef.current
@@ -122,7 +136,7 @@ export default function useMatchDiscussion({
       if (recoveryRef.current === recovery) recoveryRef.current = null
     })
     return recovery
-  }, [matchId, mergeMessages])
+  }, [advanceSyncedCursor, matchId, mergeMessages])
 
   useEffect(() => {
     connectionStatusRef.current = connectionStatus
@@ -156,14 +170,6 @@ export default function useMatchDiscussion({
     }
   }, [connectionStatus, enabled, recoverMissed])
 
-  useEffect(() => {
-    latestIdRef.current = Math.max(
-      latestIdRef.current,
-      ...liveMessages.map((message) => message.id),
-      0,
-    )
-  }, [liveMessages])
-
   const loadOlder = async () => {
     if (loadingOlder || !hasOlder || displayedMessages.length === 0) return
     setLoadingOlder(true)
@@ -173,8 +179,10 @@ export default function useMatchDiscussion({
       mergeMessages(page.messages ?? [])
       setHasOlder(Boolean(page.hasMore))
       setError(null)
+      setErrorRecoverable(false)
     } catch (loadError) {
       setError(getErrorMessage(loadError))
+      setErrorRecoverable(true)
     } finally {
       setLoadingOlder(false)
     }
@@ -186,6 +194,7 @@ export default function useMatchDiscussion({
     if (!isAuthenticated || !trimmed || submitting) return
     setSubmitting(true)
     setError(null)
+    setErrorRecoverable(false)
     try {
       const request = { content: trimmed }
       const saved = replyTarget
@@ -196,6 +205,7 @@ export default function useMatchDiscussion({
       setReplyTarget(null)
     } catch (submitError) {
       setError(getErrorMessage(submitError))
+      setErrorRecoverable(false)
     } finally {
       setSubmitting(false)
     }
@@ -204,6 +214,7 @@ export default function useMatchDiscussion({
   const retry = () => {
     setLoading(true)
     setError(null)
+    setErrorRecoverable(false)
     setRetryCount((count) => count + 1)
   }
 
@@ -211,6 +222,7 @@ export default function useMatchDiscussion({
     content,
     displayedMessages,
     error,
+    errorRecoverable,
     hasOlder,
     handleSubmit,
     isAuthenticated,

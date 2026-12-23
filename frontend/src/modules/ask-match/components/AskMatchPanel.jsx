@@ -3,6 +3,7 @@ import useAuth from '../../auth/hooks/useAuth.js'
 import useAskMatch from '../hooks/useAskMatch.js'
 
 const suggestedQuestions = [
+  'Who is the top scorer?',
   'What is the required run rate?',
   'How many wickets remain?',
   'What happened in the recent deliveries?',
@@ -62,7 +63,7 @@ export default function AskMatchPanel({ matchId }) {
                   <div className="ask-match-answer">
                     <p><strong>Ask the Match</strong>{message.answer}</p>
                     <span className="ask-match-source">
-                      {message.source === 'GEMINI' ? 'Gemini assisted' : 'Verified-data fallback'}
+                      {message.source === 'GEMINI' ? 'Live Gemini AI' : 'Deterministic fallback'}
                     </span>
                   </div>
                 )}

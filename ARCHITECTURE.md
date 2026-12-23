@@ -268,6 +268,8 @@ V4 creates `fan_participants`, `match_predictions` and `match_leaderboard_entrie
 V5 creates `match_discussion_messages` with required match/participant foreign keys, an optional self-reference for replies and a match/ID cursor index.
 V6 adds a cycle number to match, innings, delivery and prediction state, normalizes historical innings numbers into cycle/innings pairs, and changes prediction values to the three supported run buckets. It preserves match/delivery rows and does not reset sequence numbers.
 
+V7 creates `app_users` with unique `email` and `participant_id` constraints, BCrypt `password_hash`, `role` (`FAN`/`ADMIN`), and foreign key to `fan_participants`.
+
 Hibernate is set to `validate`, so it checks migrated schema rather than applying implicit DDL. Create `krikbuzz_db` and grant the local app user the required migration/runtime privileges before startup. Backend unit/integration tests use an H2 test profile with migrations disabled and `create-drop` schema.
 
 The `mysql-it` Maven profile runs a separate MySQL-backed migration test. Its `mysql-it` Spring profile connects to the configured `DB_URL`, runs Flyway with checksum validation, validates JPA mappings, and checks expected table and foreign-key metadata. Run it against a disposable schema because Flyway may apply any unapplied migrations. GitHub Actions is configured to provision a fresh MySQL 8.0.45 database for this profile. V6 has not been applied to MySQL in this task; H2 tests disable Flyway and do not validate MySQL syntax or migration data preservation. The existing MySQL database must not be used as a migration target without a backup and explicit approval.
@@ -383,10 +385,18 @@ The backend container sets `SPRING_PROFILES_ACTIVE=prod`, listens on `PORT` (fal
 
 Deploy one API replica only: ball sequence allocation, simulator scheduling and WebSocket sessions are not coordinated across instances. Before public deployment, add authentication and authorization for write endpoints, discussion moderation/rate limiting, and authenticated participant identities. No hosting account, domain or production database is connected, and the local Docker engine is unavailable; the image and deployed health/WebSocket flow remain unverified.
 
-## Phase boundary
+## Current status & Phase boundary
 
-Implemented: Phase 1 shell/health; Phase 2/2.1 scoring and finite innings; Round 2 demo cycles, history retention and increasing sequence; bounded ball history; WebSocket replay plus REST recovery; optional commentary and Ask the Match grounded in persisted state with deterministic fallback; run-bucket predictions/leaderboard; discussion and compatible chat API with demo moderation/rate limiting; and the Phase 11 frontend. The exact M1–M7 status/evidence matrix is in the README.
+Implemented and verified locally (H2 / unit / UI tests):
+- **M1 Auth & roles:** Spring Security stateless filter chain, `BCryptPasswordEncoder`, RFC 7519 HS256 Bearer JWT (`JwtService`, `JwtAuthenticationFilter`), `POST /api/auth/signup`, `POST /api/auth/login`, `GET /api/auth/me`, server-side `fan`/`admin` enforcement, env-driven idempotent admin bootstrap (`AdminUserInitializer`), and admin-only `POST /api/matches/{id}/simulate`.
+- **M2 Live scoreboard:** transactional scoring, extras (wides/no-balls illegal, byes/leg-byes legal), overs, run rate, innings transitions, and infinite demo cycles preserving history and monotonic sequence.
+- **M3 WebSocket replay:** `/ws?matchId={id}&since={seq}` ordered replay before live events, `AFTER_COMMIT` delivery, monotonic frontend merging, and REST recovery (**26 ms** measured local 50-subscriber fanout latency).
+- **M4 Predictions & leaderboard:** `0-5`, `6-10`, and `11+` buckets, row-locked deadline checks, duplicate prevention, `10` exact / `3` adjacent scoring, and authenticated user attribution.
+- **M5 Fan chat:** per-user **5 messages per 10 seconds** sliding window (`429` + `Retry-After`), match/parent validation prior to slot consumption, NFKC/leetspeak/repeat local moderation (`422`), optional Gemini AI moderation (`422`) with fail-open fallback, `AFTER_COMMIT` WS broadcast, and contiguous recovery cursor tracking.
+- **M6 AI features:** async after-commit commentary per delivery (including extras and wickets) with numeric guardrails; Ask the Match answers `"Who is the top scorer?"` from persisted `ball_deliveries` (`SUM(runs)` off the bat, excluding extras, scoped to `cycleNumber` and `innings`, handling ties/missing data) and clearly distinguishes `GEMINI` from `FALLBACK`.
+- **M7 Product quality:** landing page with sign in/sign up, `RequireAuth` route guard, simplified header (`Dashboard` + `Explore matches`), removed bottom backend health widget, responsive layouts, keyboard/screen-reader basics, lazy routes, and error boundaries.
 
-Planned only: authentication/roles, production multi-instance coordination/broker, robust moderation and production community safeguards.
-
-Round 2 validation adds H2 tests for demo-cycle rollover/restart, ball and chat contracts, run-bucket boundaries, WebSocket replay/reconnect and 50 local subscribers. The measured fanout result and full test/lint/build outcomes are recorded in the README. Flyway V6 has not been applied to MySQL in this task; H2 disables Flyway, and a disposable-schema MySQL run remains outstanding. The optional Gemini provider was tested with mocked/local behavior only; live Gemini responses remain unverified. Phase 10 deployment configuration exists, but no host deployment has been verified.
+Remaining / not executed in this workspace:
+- Multi-instance Redis pub/sub hub, distributed rate limiting, and distributed simulator locking.
+- Dedicated rate limiting on `/api/auth/login`, `/api/auth/signup`, and `/api/matches/{id}/ask`, plus revocation/DB re-check for stateless JWTs before expiry.
+- Fresh-schema MySQL `-Pmysql-it` execution for V6/V7 (no local MySQL server available), live Gemini API key verification, and deployed 50-client WSS test.

@@ -69,6 +69,7 @@ public class MatchDiscussionController {
             @Valid @RequestBody DiscussionMessageRequest request,
             @AuthenticationPrincipal AuthenticatedUser user
     ) {
+        discussionService.verifyMessageTargetExists(matchId, null);
         moderationService.validateAndConsume("user:" + user.id(), request.content());
         return discussionService.postMessage(
                 matchId,
@@ -89,6 +90,7 @@ public class MatchDiscussionController {
             @Valid @RequestBody DiscussionMessageRequest request,
             @AuthenticationPrincipal AuthenticatedUser user
     ) {
+        discussionService.verifyMessageTargetExists(matchId, parentMessageId);
         moderationService.validateAndConsume("user:" + user.id(), request.content());
         return discussionService.reply(
                 matchId,

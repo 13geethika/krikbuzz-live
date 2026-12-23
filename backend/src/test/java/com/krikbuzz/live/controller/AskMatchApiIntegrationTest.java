@@ -123,6 +123,58 @@ class AskMatchApiIntegrationTest extends MatchIntegrationTestSupport {
     }
 
     @Test
+    void calculatesTopScorerFromBatRunsExcludingExtrasAndScopedToCurrentCycle() throws Exception {
+        Match match = matchRepository.findById("demo").orElseThrow();
+        match.setCurrentCycle(2);
+        matchRepository.saveAndFlush(match);
+
+        // Previous cycle (cycle 1) big score must NOT leak into cycle 2.
+        BallDelivery oldCycle = new BallDelivery(
+                match, 1, 1, 2, 0, 1, "Ghost Batter", "Arjun Nair",
+                6, 0, ExtraType.NONE, false, null
+        );
+        oldCycle.setTotalRuns(6);
+        oldCycle.setLegalDelivery(true);
+        deliveryRepository.save(oldCycle);
+
+        // Cycle 2, innings 2: batter A gets 10 extras (wides/byes) + 2 bat runs; batter B gets 4 bat runs.
+        BallDelivery wideExtras = new BallDelivery(
+                match, 70, 2, 2, 11, 1, "Extras Batter", "Arjun Nair",
+                0, 5, ExtraType.WIDE, false, null
+        );
+        wideExtras.setTotalRuns(5);
+        wideExtras.setLegalDelivery(false);
+        deliveryRepository.save(wideExtras);
+
+        BallDelivery byeExtras = new BallDelivery(
+                match, 71, 2, 2, 11, 1, "Extras Batter", "Arjun Nair",
+                0, 4, ExtraType.BYE, false, null
+        );
+        byeExtras.setTotalRuns(4);
+        byeExtras.setLegalDelivery(true);
+        deliveryRepository.save(byeExtras);
+
+        BallDelivery realBatRuns = new BallDelivery(
+                match, 72, 2, 2, 11, 2, "Bat Leader", "Arjun Nair",
+                4, 0, ExtraType.NONE, false, null
+        );
+        realBatRuns.setTotalRuns(4);
+        realBatRuns.setLegalDelivery(true);
+        deliveryRepository.saveAndFlush(realBatRuns);
+
+        mockMvc.perform(post("/api/matches/demo/ask")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + fanToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"question\":\"Who is the top scorer?\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.source").value("FALLBACK"))
+                .andExpect(jsonPath("$.answer").value(org.hamcrest.Matchers.containsString("Bat Leader")))
+                .andExpect(jsonPath("$.answer").value(org.hamcrest.Matchers.containsString("4 runs")))
+                .andExpect(jsonPath("$.answer").value(org.hamcrest.Matchers.containsString("extras excluded")))
+                .andExpect(jsonPath("$.answer").value(org.hamcrest.Matchers.containsString("cycle 2")));
+    }
+
+    @Test
     void returnsNotFoundForMissingMatchAndRejectsInvalidQuestions() throws Exception {
         mockMvc.perform(post("/api/matches/missing/ask")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + fanToken)

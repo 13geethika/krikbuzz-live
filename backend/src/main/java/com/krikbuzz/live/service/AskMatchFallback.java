@@ -2,6 +2,7 @@ package com.krikbuzz.live.service;
 
 import org.springframework.stereotype.Component;
 
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.stream.Collectors;
@@ -14,6 +15,9 @@ public class AskMatchFallback {
         String unavailable = unavailableStatisticAnswer(normalized);
         if (unavailable != null) {
             return unavailable;
+        }
+        if (asksForTopScorer(normalized)) {
+            return topScorerAnswer(context, normalized);
         }
         if (containsAny(normalized, "required run rate", "required rate", "run rate", "runs required")) {
             return requiredRunRateAnswer(context);
@@ -45,24 +49,110 @@ public class AskMatchFallback {
         if (containsAny(normalized, "run", "score", "situation", "summarize", "summary")) {
             return matchSituation(context);
         }
-        return "I can answer from persisted match data about the score, run rates, wickets, overs, "
-                + "recent deliveries, or the match result.";
+        return "I can answer from persisted match data about the score, top scorer (runs off the bat), "
+                + "run rates, wickets, overs, recent deliveries, or the match result.";
     }
 
     public String unavailableStatisticAnswer(String question) {
+        String normalized = question == null ? "" : question.toLowerCase(Locale.ROOT);
         String statistic = null;
-        if (containsAny(question, "venue", "stadium", "ground")) {
-            statistic = "the venue";
-        } else if (containsAny(question, "partnership", "strike rate", "economy rate",
-                "top scorer", "leading scorer", "player statistics", "player stats",
-                "batting figures", "bowling figures", "how many fours", "how many sixes",
-                "boundary count", "powerplay score", "who scored", "most runs",
-                "runs by", "player's runs", "player runs")) {
-            statistic = "player and innings statistics";
+        if (containsAny(normalized, "venue", "stadium", "ground", "pitch report", "weather", "umpire", "toss")) {
+            statistic = "match metadata such as venue, weather, pitch report, toss, or umpires";
+        } else if (containsAny(normalized, "who will win", "who is going to win", "predict the winner")) {
+            statistic = "future match outcome predictions";
+        } else if (containsAny(normalized, "partnership", "strike rate", "economy rate",
+                "player statistics", "player stats", "batting figures", "bowling figures",
+                "how many fours", "how many sixes", "boundary count", "powerplay score",
+                "balls faced", "wickets taken by")) {
+            statistic = "detailed player and phase statistics";
         }
         return statistic == null
                 ? null
                 : "This match feed does not store " + statistic + ", so that statistic is unavailable.";
+    }
+
+    private boolean asksForTopScorer(String normalized) {
+        return containsAny(normalized,
+                "top scorer", "leading scorer", "highest scorer", "top run scorer",
+                "most runs", "who scored the most", "who has scored the most");
+    }
+
+    private String topScorerAnswer(AskMatchContext context, String normalized) {
+        if (context.batterScores() == null || context.batterScores().isEmpty()) {
+            return "No deliveries have been recorded yet in cycle " + context.cycleNumber()
+                    + ", so there is no top scorer yet.";
+        }
+
+        Integer requestedInnings = parseRequestedInnings(normalized);
+        boolean overallCycle = requestedInnings == null
+                && containsAny(normalized, "overall", "match", "both innings", "so far in the game");
+
+        if (overallCycle) {
+            return formatLeaders(
+                    context.batterScores(),
+                    "cycle " + context.cycleNumber() + " (across recorded innings)",
+                    true
+            );
+        }
+
+        int targetInnings = requestedInnings != null ? requestedInnings : context.currentInnings();
+        List<AskMatchContext.BatterScoreFact> scoped = context.batterScores().stream()
+                .filter(score -> score.innings() == targetInnings)
+                .toList();
+        if (scoped.isEmpty()) {
+            return "No deliveries have been recorded yet for innings " + targetInnings
+                    + " in cycle " + context.cycleNumber() + ", so there is no top scorer yet.";
+        }
+        return formatLeaders(
+                scoped,
+                "innings " + targetInnings + " (cycle " + context.cycleNumber() + ")",
+                false
+        );
+    }
+
+    private String formatLeaders(
+            List<AskMatchContext.BatterScoreFact> scores,
+            String scopeLabel,
+            boolean includeInnings
+    ) {
+        long highestRuns = scores.stream()
+                .mapToLong(AskMatchContext.BatterScoreFact::batRuns)
+                .max()
+                .orElse(0);
+        if (highestRuns <= 0) {
+            return "No runs off the bat have been scored yet in " + scopeLabel
+                    + " (extras are excluded from batter totals).";
+        }
+        List<AskMatchContext.BatterScoreFact> leaders = scores.stream()
+                .filter(score -> score.batRuns() == highestRuns)
+                .sorted(Comparator.comparingInt(AskMatchContext.BatterScoreFact::innings)
+                        .thenComparing(AskMatchContext.BatterScoreFact::batsman))
+                .toList();
+        String runWord = highestRuns == 1 ? "run" : "runs";
+        if (leaders.size() == 1) {
+            AskMatchContext.BatterScoreFact leader = leaders.get(0);
+            String inningsSuffix = includeInnings ? " (innings " + leader.innings() + ")" : "";
+            return "The top scorer in " + scopeLabel + " is " + leader.batsman()
+                    + inningsSuffix + " with " + highestRuns + " " + runWord
+                    + " off the bat (extras excluded).";
+        }
+        String names = leaders.stream()
+                .map(score -> includeInnings
+                        ? score.batsman() + " (innings " + score.innings() + ")"
+                        : score.batsman())
+                .collect(Collectors.joining(" and "));
+        return "There is a tie for top scorer in " + scopeLabel + ": " + names
+                + " with " + highestRuns + " " + runWord + " each off the bat (extras excluded).";
+    }
+
+    private Integer parseRequestedInnings(String normalized) {
+        if (containsAny(normalized, "innings 1", "1st innings", "first innings")) {
+            return 1;
+        }
+        if (containsAny(normalized, "innings 2", "2nd innings", "second innings")) {
+            return 2;
+        }
+        return null;
     }
 
     private String requiredRunRateAnswer(AskMatchContext context) {

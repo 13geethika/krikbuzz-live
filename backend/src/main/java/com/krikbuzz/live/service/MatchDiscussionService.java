@@ -69,6 +69,15 @@ public class MatchDiscussionService {
         return toPage(rows, limit, recoveringNewer);
     }
 
+    @Transactional(readOnly = true)
+    public void verifyMessageTargetExists(String matchId, Long parentMessageId) {
+        findMatch(matchId);
+        if (parentMessageId != null) {
+            messageRepository.findByIdAndMatch_Id(parentMessageId, matchId)
+                    .orElseThrow(() -> new DiscussionMessageNotFoundException(parentMessageId));
+        }
+    }
+
     @Transactional
     public DiscussionMessageResponse postMessage(String matchId, DiscussionMessageRequest request) {
         Match match = findMatch(matchId);

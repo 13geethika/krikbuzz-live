@@ -38,7 +38,7 @@ export default function CommentaryPanel({ status, entries, onRetry }) {
               </div>
               <p>{item.text}</p>
               <span className="commentary-source">
-                {item.source === 'GEMINI' ? 'Gemini assisted' : 'Verified-data fallback'}
+                {item.source === 'GEMINI' ? 'Live Gemini AI' : 'Deterministic fallback'}
               </span>
             </li>
           ))}

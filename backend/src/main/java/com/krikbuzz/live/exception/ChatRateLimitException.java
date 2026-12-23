@@ -9,8 +9,17 @@ public class ChatRateLimitException extends RuntimeException {
     }
 
     public ChatRateLimitException(long retryAfterSeconds) {
-        super("Chat rate limit exceeded (5 messages per 10 seconds). Wait "
-                + Math.max(1, retryAfterSeconds) + " seconds before posting again.");
+        this(
+                Math.max(1, retryAfterSeconds),
+                "Chat rate limit exceeded (5 messages per 10 seconds). Wait "
+                        + Math.max(1, retryAfterSeconds)
+                        + (Math.max(1, retryAfterSeconds) == 1 ? " second" : " seconds")
+                        + " before posting again."
+        );
+    }
+
+    public ChatRateLimitException(long retryAfterSeconds, String message) {
+        super(message);
         this.retryAfterSeconds = Math.max(1, retryAfterSeconds);
     }
 

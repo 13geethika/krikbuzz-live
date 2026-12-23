@@ -18,6 +18,7 @@ export default function MatchDiscussionPanel({
     content,
     displayedMessages,
     error,
+    errorRecoverable,
     hasOlder,
     handleSubmit,
     isAuthenticated,
@@ -42,7 +43,7 @@ export default function MatchDiscussionPanel({
         {isAuthenticated ? (
           <>
             Chatting as <strong>{user.name}</strong>
-            {' '}· Rate limit: 5 messages per 10 seconds · AI moderation active.
+            {' '}· Rate limit: 5 messages per 10 seconds · Moderation policy active.
           </>
         ) : (
           'Live fan chat · Sign in to post messages or reply.'
@@ -52,9 +53,11 @@ export default function MatchDiscussionPanel({
       {error && (
         <div className="match-discussion-error" role="alert">
           <p>{error}</p>
-          <button type="button" className="retry-button" onClick={retry}>
-            Retry
-          </button>
+          {errorRecoverable && (
+            <button type="button" className="retry-button" onClick={retry}>
+              Retry
+            </button>
+          )}
         </div>
       )}
 

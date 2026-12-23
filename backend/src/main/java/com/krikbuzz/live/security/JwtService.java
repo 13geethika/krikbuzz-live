@@ -91,7 +91,7 @@ public class JwtService {
         if (token == null || token.isBlank()) {
             return Optional.empty();
         }
-        String[] parts = token.split("\\.");
+        String[] parts = token.split("\\.", -1);
         if (parts.length != 3) {
             return Optional.empty();
         }
@@ -110,12 +110,19 @@ public class JwtService {
             }
 
             JsonNode payload = objectMapper.readTree(URL_DECODER.decode(parts[1]));
-            long expiresAt = payload.path("exp").asLong(0);
+            JsonNode expNode = payload.path("exp");
+            if (!expNode.isIntegralNumber()) {
+                return Optional.empty();
+            }
+            long expiresAt = expNode.asLong();
             if (expiresAt <= clock.instant().getEpochSecond()) {
                 return Optional.empty();
             }
 
             long userId = Long.parseLong(payload.path("sub").asText());
+            if (userId <= 0) {
+                return Optional.empty();
+            }
             String email = payload.path("email").asText(null);
             String name = payload.path("name").asText(null);
             String rawRole = payload.path("role").asText(null);

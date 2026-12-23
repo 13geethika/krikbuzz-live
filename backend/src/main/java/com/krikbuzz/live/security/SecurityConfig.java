@@ -97,6 +97,7 @@ public class SecurityConfig {
             String message
     ) throws IOException {
         response.setStatus(status.value());
+        response.setCharacterEncoding("UTF-8");
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
         ApiErrorResponse body = new ApiErrorResponse(
                 Instant.now(),

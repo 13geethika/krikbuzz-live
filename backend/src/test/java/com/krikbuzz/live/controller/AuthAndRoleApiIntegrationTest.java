@@ -136,8 +136,28 @@ class AuthAndRoleApiIntegrationTest extends MatchIntegrationTestSupport {
                 .andExpect(status().isUnauthorized());
 
         mockMvc.perform(get("/api/auth/me")
+                        .header(HttpHeaders.AUTHORIZATION, "bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.email").value("player@example.com"));
+
+        mockMvc.perform(get("/api/auth/me")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token + "."))
+                .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(get("/api/auth/me")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + tamperedToken))
                 .andExpect(status().isUnauthorized());
+
+        // Passwords exceeding BCrypt's 72-byte limit return 400 Bad Request, never 500.
+        String oversizedPassword = "a".repeat(73);
+        mockMvc.perform(post("/api/auth/signup")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"longpw@example.com\",\"password\":\"" + oversizedPassword + "\",\"name\":\"Long PW\"}"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"player@example.com\",\"password\":\"" + oversizedPassword + "\"}"))
+                .andExpect(status().isBadRequest());
 
         // Reject alg:none forgery
         String noneHeader = Base64.getUrlEncoder().withoutPadding()

@@ -1,8 +1,11 @@
 package com.krikbuzz.live.dto;
 
+import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
+
+import java.nio.charset.StandardCharsets;
 
 public record SignupRequest(
         @NotBlank
@@ -16,4 +19,13 @@ public record SignupRequest(
         @Size(min = 2, max = 80)
         String name
 ) {
+    @AssertTrue(message = "Password must be at most 72 UTF-8 bytes.")
+    public boolean isPasswordWithinBcryptLimit() {
+        return password == null || password.getBytes(StandardCharsets.UTF_8).length <= 72;
+    }
+
+    @AssertTrue(message = "Display name must be at least 2 characters.")
+    public boolean isNameLongEnoughWhenTrimmed() {
+        return name == null || name.strip().length() >= 2;
+    }
 }

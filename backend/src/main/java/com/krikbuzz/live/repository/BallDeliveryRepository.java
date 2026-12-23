@@ -3,6 +3,8 @@ package com.krikbuzz.live.repository;
 import com.krikbuzz.live.entity.BallDelivery;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import java.util.List;
 import java.util.Optional;
@@ -43,4 +45,24 @@ public interface BallDeliveryRepository extends JpaRepository<BallDelivery, Long
             long seq,
             Pageable pageable
     );
+
+    @Query("""
+            SELECT d.innings AS innings, d.batsman AS batsman, SUM(d.runs) AS batRuns
+            FROM BallDelivery d
+            WHERE d.match.id = :matchId AND d.cycleNumber = :cycleNumber
+            GROUP BY d.innings, d.batsman
+            ORDER BY d.innings ASC, SUM(d.runs) DESC, d.batsman ASC
+            """)
+    List<BatsmanRunsProjection> summarizeBatsmanRuns(
+            @Param("matchId") String matchId,
+            @Param("cycleNumber") int cycleNumber
+    );
+
+    interface BatsmanRunsProjection {
+        int getInnings();
+
+        String getBatsman();
+
+        long getBatRuns();
+    }
 }
