@@ -21,7 +21,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @WebMvcTest(HealthController.class)
 @Import(ApiCorsConfig.class)
-@TestPropertySource(properties = "app.cors.allowed-origins=https://fans.example")
+@TestPropertySource(properties = "app.cors.allowed-origins= https://fans.example/ , ")
 class HealthControllerTest {
 
     @Autowired

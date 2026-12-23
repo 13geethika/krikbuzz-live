@@ -20,7 +20,7 @@ public class WebSocketConfig implements WebSocketConfigurer {
             String allowedOrigins
     ) {
         this.matchWebSocketHandler = matchWebSocketHandler;
-        this.allowedOrigins = allowedOrigins.split("\\s*,\\s*");
+        this.allowedOrigins = ApiCorsConfig.parseAllowedOrigins(allowedOrigins);
     }
 
     @Override
