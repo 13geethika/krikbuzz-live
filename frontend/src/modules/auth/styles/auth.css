@@ -121,6 +121,10 @@
   gap: 0.6rem;
 }
 
+.header-account--guest {
+  margin-left: auto;
+}
+
 .header-account__identity {
   display: inline-flex;
   align-items: center;

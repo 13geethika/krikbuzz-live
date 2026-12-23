@@ -22,7 +22,7 @@ export default function MatchesPage() {
       <PageHeader
         eyebrow="The match centre"
         title="All matches"
-        description="Live scores and match history available from the Krikbuzz API."
+        description="Live scores, upcoming fixtures, and completed match results."
         action={<Link className="button button--quiet" to="/">Back to dashboard</Link>}
       />
 

@@ -3,8 +3,7 @@ export default function SiteFooter() {
     <footer className="site-footer">
       <div className="footer-inner">
         <span className="footer-brand">Krikbuzz Live</span>
-        <span>Built for the love of the game.</span>
-        <span className="footer-phase">Live cricket, closer.</span>
+        <span>Live cricket scores, predictions, AI commentary, and fan chat.</span>
       </div>
     </footer>
   )

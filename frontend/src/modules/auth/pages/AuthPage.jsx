@@ -29,7 +29,7 @@ export default function AuthPage({ mode = 'login' }) {
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState(null)
 
-  const redirectTo = location.state?.from || '/matches'
+  const redirectTo = location.state?.from || '/'
 
   if (isAuthenticated && !submitting) {
     return <Navigate to={redirectTo} replace />

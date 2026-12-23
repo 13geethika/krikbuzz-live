@@ -21,8 +21,10 @@ import useMatchData from '../src/modules/live-score/hooks/useMatchData.js'
 import FanPredictionsPanel from '../src/modules/predictions/components/FanPredictionsPanel.jsx'
 import useFanPredictions from '../src/modules/predictions/hooks/useFanPredictions.js'
 import { AuthContext } from '../src/modules/auth/context/authContextValue.js'
+import RequireAuth from '../src/modules/auth/components/RequireAuth.jsx'
 import AdminMatchControls from '../src/modules/matches/components/AdminMatchControls.jsx'
 import AuthPage from '../src/modules/auth/pages/AuthPage.jsx'
+import HomeEntry from '../src/modules/home/pages/HomeEntry.jsx'
 
 vi.mock('../src/hooks/useBackendHealth.js', () => ({ default: vi.fn() }))
 vi.mock('../src/modules/live-score/hooks/useMatchData.js', () => ({ default: vi.fn() }))
@@ -85,14 +87,14 @@ beforeEach(() => {
 })
 
 describe('shared app experience', () => {
-  it('renders responsive primary navigation with working destinations', () => {
+  it('renders guest header with sign in and sign up only', () => {
     render(<MemoryRouter><SiteHeader /></MemoryRouter>)
 
     expect(screen.getByRole('link', { name: 'Krikbuzz Live home' })).toHaveAttribute('href', '/')
-    expect(screen.getByRole('link', { name: 'Dashboard' })).toHaveAttribute('href', '/')
-    expect(screen.getByRole('link', { name: 'Matches' })).toHaveAttribute('href', '/matches')
     expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/login')
     expect(screen.getByRole('link', { name: 'Sign up' })).toHaveAttribute('href', '/signup')
+    expect(screen.queryByRole('link', { name: 'Matches' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Explore matches' })).not.toBeInTheDocument()
   })
 
   it('renders the not-found route and returns users to the dashboard', async () => {
@@ -372,6 +374,8 @@ describe('auth and role-aware UI', () => {
 
     expect(screen.getByText('Riya Fan')).toBeInTheDocument()
     expect(screen.getByText('fan')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Explore matches' })).toHaveAttribute('href', '/matches')
+    expect(screen.queryByRole('link', { name: 'Matches' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Simulate next delivery' })).not.toBeInTheDocument()
 
     const adminAuth = {
@@ -425,5 +429,33 @@ describe('auth and role-aware UI', () => {
       email: 'aarav@example.com',
       password: 'StrongPass123!',
     }))
+  })
+
+  it('shows landing page when signed out and redirects protected routes to login', async () => {
+    const guestRouter = createMemoryRouter(
+      [
+        { path: '/', element: <HomeEntry /> },
+        { path: '/matches', element: <RequireAuth><div>Protected matches</div></RequireAuth> },
+        { path: '/login', element: <div>Login destination</div> },
+      ],
+      { initialEntries: ['/'] },
+    )
+    const { unmount } = render(<RouterProvider router={guestRouter} />)
+
+    expect(screen.getByRole('link', { name: /create fan account/i })).toHaveAttribute('href', '/signup')
+    expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/login')
+    expect(screen.queryByText('System status')).not.toBeInTheDocument()
+    unmount()
+
+    const protectedRouter = createMemoryRouter(
+      [
+        { path: '/matches', element: <RequireAuth><div>Protected matches</div></RequireAuth> },
+        { path: '/login', element: <div>Login destination</div> },
+      ],
+      { initialEntries: ['/matches'] },
+    )
+    render(<RouterProvider router={protectedRouter} />)
+    expect(await screen.findByText('Login destination')).toBeInTheDocument()
+    expect(screen.queryByText('Protected matches')).not.toBeInTheDocument()
   })
 })

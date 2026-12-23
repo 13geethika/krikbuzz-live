@@ -1,16 +1,13 @@
 import { Link } from 'react-router-dom'
-import HealthStatus from '../../../components/feedback/HealthStatus.jsx'
 import EmptyState from '../../../components/ui/EmptyState.jsx'
 import ErrorState from '../../../components/ui/ErrorState.jsx'
 import { MatchCardSkeleton } from '../../../components/ui/Skeleton.jsx'
-import useBackendHealth from '../../../hooks/useBackendHealth.js'
 import MatchGroup from '../../matches/components/MatchGroup.jsx'
 import FeaturedMatch from '../components/FeaturedMatch.jsx'
 import useMatchData from '../../live-score/hooks/useMatchData.js'
 import RecentDeliveries from '../../live-score/components/RecentDeliveries.jsx'
 
 export default function HomePage() {
-  const health = useBackendHealth()
   const matchData = useMatchData()
   const liveMatches = matchData.matches.filter((match) => match.status === 'LIVE')
   const upcomingMatches = matchData.matches.filter((match) => (
@@ -32,7 +29,7 @@ export default function HomePage() {
             <p className="eyebrow">On the field</p>
             <h2 id="live-matches-title">The live picture</h2>
           </div>
-          <Link className="text-link" to="/matches">All matches <span aria-hidden="true">↗</span></Link>
+          <Link className="text-link" to="/matches">Explore matches <span aria-hidden="true">↗</span></Link>
         </div>
         {matchData.status === 'loading' && !matchData.match && <MatchCardSkeleton />}
         {matchData.status === 'error' && !matchData.match && (
@@ -45,7 +42,7 @@ export default function HomePage() {
         {matchData.status === 'empty' && (
           <EmptyState
             title="No matches in the feed"
-            description="The match API has not returned any fixtures yet."
+            description="No fixtures are available right now."
           />
         )}
         {liveMatch && (
@@ -62,7 +59,7 @@ export default function HomePage() {
           <EmptyState
             title="No match currently live"
             description="Check the match list for completed or scheduled games."
-            action={<Link className="button button--quiet" to="/matches">Browse matches</Link>}
+            action={<Link className="button button--quiet" to="/matches">Explore matches</Link>}
           />
         )}
         {matchData.status === 'error' && matchData.match && (
@@ -88,9 +85,8 @@ export default function HomePage() {
               ? `/matches/${encodeURIComponent(liveMatch.id)}`
               : '/matches'}
             >
-              {liveMatch ? 'Follow live match' : 'View match schedule'} <span aria-hidden="true">→</span>
+              {liveMatch ? 'Follow live match' : 'Explore matches'} <span aria-hidden="true">→</span>
             </Link>
-            <Link className="button button--quiet" to="/matches">View all matches</Link>
           </div>
         </div>
         <div className="home-hero__index" aria-hidden="true">01 <span /> 03</div>
@@ -98,27 +94,27 @@ export default function HomePage() {
 
       {!(matchData.status === 'error' && matchData.matches.length === 0) && (
         <section className="home-match-groups" id="match-schedule" aria-label="Match schedule">
-        <MatchGroup
-          title="Live matches"
-          matches={liveMatches}
-          loading={matchData.status === 'loading' && matchData.matches.length === 0}
-          emptyTitle="Nothing in play right now"
-          emptyDescription="No live fixtures are currently available from the match API."
-        />
-        <MatchGroup
-          title="Coming up"
-          matches={upcomingMatches}
-          loading={matchData.status === 'loading' && matchData.matches.length === 0}
-          emptyTitle="No upcoming fixtures"
-          emptyDescription="The current API does not include scheduled fixtures."
-        />
-        <MatchGroup
-          title="Recent results"
-          matches={recentResults}
-          loading={matchData.status === 'loading' && matchData.matches.length === 0}
-          emptyTitle="No results yet"
-          emptyDescription="Completed match results will appear here when the API provides them."
-        />
+          <MatchGroup
+            title="Live matches"
+            matches={liveMatches}
+            loading={matchData.status === 'loading' && matchData.matches.length === 0}
+            emptyTitle="Nothing in play right now"
+            emptyDescription="No live fixtures are currently available."
+          />
+          <MatchGroup
+            title="Coming up"
+            matches={upcomingMatches}
+            loading={matchData.status === 'loading' && matchData.matches.length === 0}
+            emptyTitle="No upcoming fixtures"
+            emptyDescription="Upcoming fixtures will appear here when scheduled."
+          />
+          <MatchGroup
+            title="Recent results"
+            matches={recentResults}
+            loading={matchData.status === 'loading' && matchData.matches.length === 0}
+            emptyTitle="No results yet"
+            emptyDescription="Completed match results will appear here."
+          />
         </section>
       )}
 
@@ -126,14 +122,14 @@ export default function HomePage() {
         <div className="home-experience__intro">
           <p className="eyebrow">More than the numbers</p>
           <h2>Every match has more than one story.</h2>
-          <p>Open a match centre to explore the features backed by this match's live data.</p>
+          <p>Open a match centre to explore commentary, predictions, Q&amp;A, and live chat.</p>
         </div>
         <div className="experience-links">
           {[
-            ['01', 'Key moments', 'Commentary grounded in persisted deliveries', 'commentary'],
+            ['01', 'Key moments', 'Commentary grounded in live deliveries', 'commentary'],
             ['02', 'Ask the Match', 'Get answers from the current match state', 'ask'],
             ['03', 'Fan predictions', 'Pick the next over and follow the leaderboard', 'predictions'],
-            ['04', 'Match discussion', 'Read and join the match conversation', 'discussion'],
+            ['04', 'Match discussion', 'Read and join the live fan conversation', 'discussion'],
           ].map(([number, title, detail, tab]) => (
             <Link
               className="experience-link"
@@ -151,15 +147,6 @@ export default function HomePage() {
             </Link>
           ))}
         </div>
-      </section>
-
-      <section className="home-status" aria-label="Service status">
-        <div>
-          <p className="eyebrow">System status</p>
-          <h2>Reliable from first ball to last.</h2>
-          <p>Connection status reflects the API health check, not match availability.</p>
-        </div>
-        <HealthStatus status={health.status} error={health.error} onRetry={health.retry} />
       </section>
     </div>
   )

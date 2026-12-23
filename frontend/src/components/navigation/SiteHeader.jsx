@@ -1,10 +1,16 @@
-import { Link, NavLink, useLocation } from 'react-router-dom'
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import useAuth from '../../modules/auth/hooks/useAuth.js'
 
 export default function SiteHeader() {
   const { isAuthenticated, isAdmin, user, logout } = useAuth()
   const location = useLocation()
+  const navigate = useNavigate()
   const fromPath = `${location.pathname}${location.search}`
+
+  const handleLogout = () => {
+    logout()
+    navigate('/', { replace: true })
+  }
 
   return (
     <header className="site-header">
@@ -15,25 +21,26 @@ export default function SiteHeader() {
             krikbuzz<span>live</span>
           </span>
         </Link>
-        <nav className="primary-nav" aria-label="Main navigation">
-          <NavLink to="/" end>Dashboard</NavLink>
-          <NavLink to="/matches">Matches</NavLink>
-          <a href="/#fan-zone">Fan zone</a>
-        </nav>
         {isAuthenticated ? (
-          <div className="header-account">
-            <div className="header-account__identity" title={user.email}>
-              <span className="header-account__name">{user.name}</span>
-              <span className={`role-badge ${isAdmin ? 'role-badge--admin' : ''}`}>
-                {user.role}
-              </span>
+          <>
+            <nav className="primary-nav" aria-label="Main navigation">
+              <NavLink to="/" end>Dashboard</NavLink>
+              <NavLink to="/matches">Explore matches</NavLink>
+            </nav>
+            <div className="header-account">
+              <div className="header-account__identity" title={user.email}>
+                <span className="header-account__name">{user.name}</span>
+                <span className={`role-badge ${isAdmin ? 'role-badge--admin' : ''}`}>
+                  {user.role}
+                </span>
+              </div>
+              <button type="button" className="header-cta" onClick={handleLogout}>
+                Sign out
+              </button>
             </div>
-            <button type="button" className="header-cta" onClick={logout}>
-              Sign out
-            </button>
-          </div>
+          </>
         ) : (
-          <div className="header-account">
+          <div className="header-account header-account--guest">
             <Link className="header-auth-link" to="/login" state={{ from: fromPath }}>
               Sign in
             </Link>
