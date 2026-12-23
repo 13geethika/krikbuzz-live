@@ -36,7 +36,7 @@ class MySqlFlywayMigrationIT {
                 .map(MigrationInfo::getVersion)
                 .map(version -> version.getVersion())
                 .toList();
-        assertEquals(List.of("1", "2", "3", "4", "5", "6"), appliedVersions);
+        assertEquals(List.of("1", "2", "3", "4", "5", "6", "7"), appliedVersions);
 
         Integer migratedTables = jdbcTemplate.queryForObject("""
                 SELECT COUNT(*)
