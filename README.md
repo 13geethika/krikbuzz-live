@@ -6,6 +6,12 @@ A real-time cricket match centre with live scores, over predictions, AI commenta
 - **API health:** https://krikbuzz-live-production-b9d305b8.up.railway.app/api/health
 - **Repo:** https://github.com/13geethika/krikbuzz-live
 
+## Test accounts
+
+- **Fan:** Create an account through the app.
+- **Admin:** gopi@gmail.com / Gopi@1234
+  Use this account to verify the admin-only match simulation control.
+
 ## Tech Stack
 
 - **Frontend:** React 19, Vite, React Router, Axios (hosted on Vercel)
