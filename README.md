@@ -425,7 +425,7 @@ The MySQL account needs the DDL privileges for Flyway to create the match, deliv
 | `AI_MODERATION_ENABLED` | Backend | Enable Gemini chat content classification | `false` |
 | `GEMINI_AI_ENABLED` | Backend | Allow Gemini answers for Ask the Match | `false` |
 | `GEMINI_API_KEY` | Backend | Server-side Gemini API key; never expose through `VITE_*` | Set locally when enabling AI |
-| `GEMINI_MODEL` | Backend | Gemini model name used by the provider | `gemini-2.5-flash` |
+| `GEMINI_MODEL` | Backend | Gemini model name used by the provider | `gemini-3.5-flash-lite` |
 | `VITE_API_BASE_URL` | Frontend | Central Axios API prefix or absolute deployed API base | `/api` or `https://api.example.com/api` |
 | `VITE_BACKEND_URL` | Vite dev server | `/api` proxy target | `http://localhost:8080` |
 | `VITE_WEBSOCKET_BASE_URL` | Frontend | Optional WebSocket server origin; HTTPS upgrades to WSS | `https://api.example.com` |

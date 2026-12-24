@@ -29,7 +29,7 @@ public class GoogleGeminiTextGenerationClient implements GeminiTextGenerationCli
             @Value("${app.ai.commentary.enabled:false}") boolean commentaryEnabled,
             @Value("${app.ai.moderation.enabled:false}") boolean moderationEnabled,
             @Value("${app.ai.gemini.api-key:}") String apiKey,
-            @Value("${app.ai.gemini.model:gemini-2.5-flash}") String model
+            @Value("${app.ai.gemini.model:gemini-3.5-flash-lite}") String model
     ) {
         this.objectMapper = objectMapper;
         this.enabled = geminiEnabled || commentaryEnabled || moderationEnabled;
@@ -69,7 +69,7 @@ public class GoogleGeminiTextGenerationClient implements GeminiTextGenerationCli
                     .build();
             HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() < 200 || response.statusCode() >= 300) {
-                throw new GeminiProviderException("Gemini returned HTTP " + response.statusCode() + ".");
+                throw new GeminiProviderException(formatHttpError(response.statusCode(), response.body()));
             }
 
             return Optional.of(extractText(objectMapper.readTree(response.body())));
@@ -97,6 +97,25 @@ public class GoogleGeminiTextGenerationClient implements GeminiTextGenerationCli
             throw new GeminiProviderException("Gemini returned no visible text.");
         }
         return result.toString().strip();
+    }
+
+    private String formatHttpError(int statusCode, String body) {
+        try {
+            JsonNode error = objectMapper.readTree(body).path("error");
+            String status = error.path("status").asText("");
+            String message = error.path("message").asText("").replaceAll("\\s+", " ").strip();
+            if (message.length() > 240) {
+                message = message.substring(0, 237) + "...";
+            }
+            if (!status.isBlank() || !message.isBlank()) {
+                return "Gemini returned HTTP " + statusCode
+                        + (status.isBlank() ? "" : " (" + status + ")")
+                        + (message.isBlank() ? "." : ": " + message);
+            }
+        } catch (IOException ignored) {
+            // Fall through to status-only message.
+        }
+        return "Gemini returned HTTP " + statusCode + ".";
     }
 
     private URI endpoint() {

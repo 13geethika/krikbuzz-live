@@ -70,6 +70,8 @@ public class CommentaryGenerationService {
                     String boundedText = text.length() <= 400 ? text : text.substring(0, 397) + "...";
                     return new GeneratedCommentary(boundedText, CommentarySource.GEMINI);
                 }
+                logger.warn("Commentary provider output rejected by numeric/content guardrail for match {} delivery {}.",
+                        context.matchId(), context.deliverySeq());
             }
         } catch (CommentaryProviderException exception) {
             logger.warn("Commentary provider failed for match {} delivery {}: {}",

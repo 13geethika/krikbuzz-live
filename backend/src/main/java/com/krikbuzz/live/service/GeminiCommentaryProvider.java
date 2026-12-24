@@ -28,7 +28,10 @@ public class GeminiCommentaryProvider implements CommentaryProvider {
         try {
             return textGenerationClient.generate(createPrompt(context), 0.3, 80);
         } catch (GeminiProviderException exception) {
-            throw new CommentaryProviderException("Gemini commentary request failed.", exception);
+            throw new CommentaryProviderException(
+                    "Gemini commentary request failed: " + exception.getMessage(),
+                    exception
+            );
         }
     }
 
