@@ -35,8 +35,8 @@ class MatchWorkflowIntegrationTest extends MatchIntegrationTestSupport {
 
     @Test
     void predictionScoreDiscussionAndAssistantFollowTheSameMatch() throws Exception {
-        matches.saveAndFlush(new Match("workflow", "Harbor vs Summit", "Harbor Hawks",
-                "Summit Strikers", MatchStatus.LIVE, 1, 2));
+        matches.saveAndFlush(new Match("workflow", "Harbor vs Summit", "Mumbai Indians",
+                "Chennai Super Kings", MatchStatus.LIVE, 1, 2));
 
         MvcResult signup = mvc.perform(post("/api/auth/signup")
                         .contentType(MediaType.APPLICATION_JSON)

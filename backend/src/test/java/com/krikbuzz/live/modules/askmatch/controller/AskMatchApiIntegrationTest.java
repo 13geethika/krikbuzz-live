@@ -50,8 +50,8 @@ class AskMatchApiIntegrationTest extends MatchIntegrationTestSupport {
     @BeforeEach
     void setUp() throws Exception {
         Match match = new Match(
-                "demo", "Harbor Hawks vs Summit Strikers",
-                "Harbor Hawks", "Summit Strikers", MatchStatus.LIVE
+                "demo", "MI vs CSK",
+                "Mumbai Indians", "Chennai Super Kings", MatchStatus.LIVE
         );
         match.setCurrentInnings(2);
         match.setTotalRuns(75);
@@ -62,7 +62,7 @@ class AskMatchApiIntegrationTest extends MatchIntegrationTestSupport {
         matchRepository.saveAndFlush(match);
 
         MatchInnings firstInnings = new MatchInnings(
-                match, 1, "Harbor Hawks", "Summit Strikers", null
+                match, 1, "Mumbai Indians", "Chennai Super Kings", null
         );
         firstInnings.setTotalRuns(150);
         firstInnings.setWickets(8);
@@ -71,7 +71,7 @@ class AskMatchApiIntegrationTest extends MatchIntegrationTestSupport {
         inningsRepository.save(firstInnings);
 
         MatchInnings secondInnings = new MatchInnings(
-                match, 2, "Summit Strikers", "Harbor Hawks", 151
+                match, 2, "Chennai Super Kings", "Mumbai Indians", 151
         );
         secondInnings.setTotalRuns(75);
         secondInnings.setWickets(3);

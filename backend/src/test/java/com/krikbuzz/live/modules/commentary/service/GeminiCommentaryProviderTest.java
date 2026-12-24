@@ -77,7 +77,7 @@ class GeminiCommentaryProviderTest {
     private CommentaryContext context(CommentaryEventType type, long seq) {
         return new CommentaryContext(
                 "demo", "Harbor vs Summit", type, seq, 1, 0, (int) seq,
-                "Harbor Hawks", "Summit Strikers", "Aarav Mehta", "Jack Morgan",
+                "Mumbai Indians", "Chennai Super Kings", "Aarav Mehta", "Jack Morgan",
                 type == CommentaryEventType.WICKET ? 0 : 1, 0, "NONE",
                 type == CommentaryEventType.WICKET ? 0 : 1,
                 type == CommentaryEventType.WICKET,

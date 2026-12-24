@@ -57,7 +57,7 @@ test('records completed innings when a lifecycle event arrives', () => {
   const match = { id: 'demo', currentInnings: 1, totalRuns: 120, innings: [] }
   const completedInnings = {
     innings: 1,
-    battingTeam: 'Harbor Hawks',
+    battingTeam: 'Mumbai Indians',
     runs: 120,
     wickets: 10,
     overs: '19.4',
@@ -195,7 +195,7 @@ test('keeps a completed match authoritative when reconnect follows a disconnecti
     wickets: 4,
     legalBalls: 90,
     completed: true,
-    result: 'Summit Strikers won by 6 wickets',
+    result: 'Chennai Super Kings won by 6 wickets',
   }
   const buffer = new MatchUpdateBuffer({
     match: createMatch({ currentInnings: 2, lastDeliverySeq: 6 }),

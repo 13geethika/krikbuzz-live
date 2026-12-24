@@ -71,17 +71,17 @@ public class SampleMatchesInitializer implements ApplicationRunner {
             }
             if (seedUpcomingMatch(
                     UPCOMING_MATCH_1_ID,
-                    "Bayfront Blazers vs Highland Wolves",
-                    "Bayfront Blazers",
-                    "Highland Wolves"
+                    "DC vs LSG",
+                    "Delhi Capitals",
+                    "Lucknow Super Giants"
             )) {
                 count++;
             }
             if (seedUpcomingMatch(
                     UPCOMING_MATCH_2_ID,
-                    "Riverfront Royals vs Capital Comets",
-                    "Riverfront Royals",
-                    "Capital Comets"
+                    "GT vs PBKS",
+                    "Gujarat Titans",
+                    "Punjab Kings"
             )) {
                 count++;
             }
@@ -101,9 +101,9 @@ public class SampleMatchesInitializer implements ApplicationRunner {
 
         Match match = new Match(
                 COMPLETED_MATCH_1_ID,
-                "Coastal Kings vs Metro Mariners",
-                "Coastal Kings",
-                "Metro Mariners",
+                "RCB vs KKR",
+                "Royal Challengers Bengaluru",
+                "Kolkata Knight Riders",
                 MatchStatus.COMPLETED,
                 20,
                 2
@@ -114,26 +114,30 @@ public class SampleMatchesInitializer implements ApplicationRunner {
         match.setWickets(8);
         match.setLegalBalls(120);
         match.setTargetRuns(177);
-        match.setResult("Coastal Kings won by 4 runs");
+        match.setResult("Royal Challengers Bengaluru won by 4 runs");
         match.setStriker("Devon Brooks");
         match.setNonStriker("Karan Patel");
         match.setCurrentBowler("Rohan Verma");
         match.setLastDeliverySeq(12);
         Match saved = matchRepository.save(match);
 
-        MatchInnings first = new MatchInnings(saved, 1, 1, "Coastal Kings", "Metro Mariners", null);
+        MatchInnings first = new MatchInnings(
+                saved, 1, 1, "Royal Challengers Bengaluru", "Kolkata Knight Riders", null
+        );
         first.setTotalRuns(176);
         first.setWickets(6);
         first.setLegalBalls(120);
         first.setCompleted(true);
-        first.setResult("Coastal Kings set a target of 177");
+        first.setResult("Royal Challengers Bengaluru set a target of 177");
 
-        MatchInnings second = new MatchInnings(saved, 1, 2, "Metro Mariners", "Coastal Kings", 177);
+        MatchInnings second = new MatchInnings(
+                saved, 1, 2, "Kolkata Knight Riders", "Royal Challengers Bengaluru", 177
+        );
         second.setTotalRuns(172);
         second.setWickets(8);
         second.setLegalBalls(120);
         second.setCompleted(true);
-        second.setResult("Coastal Kings won by 4 runs");
+        second.setResult("Royal Challengers Bengaluru won by 4 runs");
         inningsRepository.saveAll(List.of(first, second));
 
         deliveryRepository.saveAll(List.of(
@@ -160,9 +164,9 @@ public class SampleMatchesInitializer implements ApplicationRunner {
 
         Match match = new Match(
                 COMPLETED_MATCH_2_ID,
-                "Deccan Falcons vs Northern Knights",
-                "Deccan Falcons",
-                "Northern Knights",
+                "SRH vs RR",
+                "Sunrisers Hyderabad",
+                "Rajasthan Royals",
                 MatchStatus.COMPLETED,
                 20,
                 2
@@ -173,26 +177,30 @@ public class SampleMatchesInitializer implements ApplicationRunner {
         match.setWickets(4);
         match.setLegalBalls(111);
         match.setTargetRuns(155);
-        match.setResult("Northern Knights won by 6 wickets");
+        match.setResult("Rajasthan Royals won by 6 wickets");
         match.setStriker("Ethan Ross");
         match.setNonStriker("Anish Kulkarni");
         match.setCurrentBowler("Siddharth Rao");
         match.setLastDeliverySeq(9);
         Match saved = matchRepository.save(match);
 
-        MatchInnings first = new MatchInnings(saved, 1, 1, "Deccan Falcons", "Northern Knights", null);
+        MatchInnings first = new MatchInnings(
+                saved, 1, 1, "Sunrisers Hyderabad", "Rajasthan Royals", null
+        );
         first.setTotalRuns(154);
         first.setWickets(8);
         first.setLegalBalls(120);
         first.setCompleted(true);
-        first.setResult("Deccan Falcons set a target of 155");
+        first.setResult("Sunrisers Hyderabad set a target of 155");
 
-        MatchInnings second = new MatchInnings(saved, 1, 2, "Northern Knights", "Deccan Falcons", 155);
+        MatchInnings second = new MatchInnings(
+                saved, 1, 2, "Rajasthan Royals", "Sunrisers Hyderabad", 155
+        );
         second.setTotalRuns(158);
         second.setWickets(4);
         second.setLegalBalls(111);
         second.setCompleted(true);
-        second.setResult("Northern Knights won by 6 wickets");
+        second.setResult("Rajasthan Royals won by 6 wickets");
         inningsRepository.saveAll(List.of(first, second));
 
         deliveryRepository.saveAll(List.of(

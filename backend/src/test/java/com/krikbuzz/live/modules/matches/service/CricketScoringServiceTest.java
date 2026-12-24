@@ -22,8 +22,8 @@ class CricketScoringServiceTest {
     @BeforeEach
     void setUp() {
         scoringService = new CricketScoringService();
-        match = new Match("demo", "Harbor Hawks vs Summit Strikers",
-                "Harbor Hawks", "Summit Strikers", MatchStatus.LIVE);
+        match = new Match("demo", "MI vs CSK",
+                "Mumbai Indians", "Chennai Super Kings", MatchStatus.LIVE);
     }
 
     @Test

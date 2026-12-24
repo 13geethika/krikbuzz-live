@@ -29,8 +29,8 @@ class MatchSimulationServiceTest {
 
     @Test
     void sequencesEveryDeliveryAndRepeatsTheBallNumberAfterAnIllegalDelivery() {
-        Match match = new Match("demo", "Harbor Hawks vs Summit Strikers",
-                "Harbor Hawks", "Summit Strikers", MatchStatus.LIVE);
+        Match match = new Match("demo", "MI vs CSK",
+                "Mumbai Indians", "Chennai Super Kings", MatchStatus.LIVE);
         MatchRepository matchRepository = mock(MatchRepository.class);
         BallDeliveryRepository ballRepository = mock(BallDeliveryRepository.class);
         MatchInningsRepository inningsRepository = mockInningsRepository();
@@ -73,8 +73,8 @@ class MatchSimulationServiceTest {
 
     @Test
     void advancesOversAfterSixLegalDeliveries() {
-        Match match = new Match("demo", "Harbor Hawks vs Summit Strikers",
-                "Harbor Hawks", "Summit Strikers", MatchStatus.LIVE);
+        Match match = new Match("demo", "MI vs CSK",
+                "Mumbai Indians", "Chennai Super Kings", MatchStatus.LIVE);
         match.setLegalBalls(6);
         MatchRepository matchRepository = mock(MatchRepository.class);
         BallDeliveryRepository ballRepository = mock(BallDeliveryRepository.class);

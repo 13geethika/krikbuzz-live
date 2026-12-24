@@ -78,9 +78,9 @@ class FanPredictionApiIntegrationTest extends MatchIntegrationTestSupport {
     void setUp() throws Exception {
         Match match = matchRepository.saveAndFlush(new Match(
                 "demo",
-                "Harbor Hawks vs Summit Strikers",
-                "Harbor Hawks",
-                "Summit Strikers",
+                "MI vs CSK",
+                "Mumbai Indians",
+                "Chennai Super Kings",
                 MatchStatus.LIVE,
                 2,
                 2
@@ -309,9 +309,9 @@ class FanPredictionApiIntegrationTest extends MatchIntegrationTestSupport {
         MatchInningsRepository legacyInningsRepository = mock(MatchInningsRepository.class);
         Match match = new Match(
                 "demo",
-                "Harbor Hawks vs Summit Strikers",
-                "Harbor Hawks",
-                "Summit Strikers",
+                "MI vs CSK",
+                "Mumbai Indians",
+                "Chennai Super Kings",
                 MatchStatus.LIVE,
                 0,
                 0
@@ -349,9 +349,9 @@ class FanPredictionApiIntegrationTest extends MatchIntegrationTestSupport {
         MatchInningsRepository legacyInningsRepository = mock(MatchInningsRepository.class);
         Match match = new Match(
                 "demo",
-                "Harbor Hawks vs Summit Strikers",
-                "Harbor Hawks",
-                "Summit Strikers",
+                "MI vs CSK",
+                "Mumbai Indians",
+                "Chennai Super Kings",
                 MatchStatus.LIVE
         );
         match.setCurrentInnings(2);

@@ -41,11 +41,8 @@ export default function LandingPage() {
             and chat with fans in real time. Sign in or create a free fan account to enter.
           </p>
           <div className="landing-hero__actions">
-            <Link className="button button--accent" to="/signup">
-              Create fan account <span aria-hidden="true">→</span>
-            </Link>
-            <Link className="button button--quiet" to="/login">
-              Sign in
+            <Link className="button button--accent" to="/login">
+              Get started <span aria-hidden="true">→</span>
             </Link>
           </div>
         </div>

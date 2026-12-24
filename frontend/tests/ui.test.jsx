@@ -41,9 +41,9 @@ vi.mock('../src/modules/predictions/hooks/useFanPredictions.js', () => ({ defaul
 
 const demoMatch = {
   id: 'demo',
-  matchName: 'Harbor Hawks vs Summit Strikers',
-  team1: 'Harbor Hawks',
-  team2: 'Summit Strikers',
+  matchName: 'MI vs CSK',
+  team1: 'Mumbai Indians',
+  team2: 'Chennai Super Kings',
   status: 'LIVE',
   currentInnings: 2,
   totalRuns: 80,
@@ -247,7 +247,7 @@ describe('real match data views', () => {
     expect(screen.getByText('80/3')).toBeInTheDocument()
     expect(screen.getByText('CRR 8.00')).toBeInTheDocument()
     expect(screen.getByRole('link', {
-      name: 'Open Harbor Hawks vs Summit Strikers match centre',
+      name: 'Open MI vs CSK match centre',
     })).toHaveAttribute('href', '/matches/demo')
   })
 
@@ -294,7 +294,7 @@ describe('real match data views', () => {
         <InningsSummary
           innings={[{
             innings: 1,
-            battingTeam: 'Harbor Hawks',
+            battingTeam: 'Mumbai Indians',
             runs: 156,
             wickets: 8,
             overs: '20.0',
@@ -486,8 +486,9 @@ describe('auth and role-aware UI', () => {
     )
     const { unmount } = render(<RouterProvider router={guestRouter} />)
 
-    expect(screen.getByRole('link', { name: /create fan account/i })).toHaveAttribute('href', '/signup')
-    expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/login')
+    expect(screen.getByRole('link', { name: /get started/i })).toHaveAttribute('href', '/login')
+    expect(screen.queryByRole('link', { name: /create fan account/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Sign in' })).not.toBeInTheDocument()
     expect(screen.queryByText('System status')).not.toBeInTheDocument()
     unmount()
 

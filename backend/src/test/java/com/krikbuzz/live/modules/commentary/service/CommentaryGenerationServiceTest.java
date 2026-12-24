@@ -56,7 +56,7 @@ class CommentaryGenerationServiceTest {
         CommentaryResponse response = persistence.saved.get(0);
         assertEquals(CommentarySource.FALLBACK, response.source());
         assertTrue(response.text().contains("Aarav Mehta"));
-        assertTrue(response.text().contains("Harbor Hawks"));
+        assertTrue(response.text().contains("Mumbai Indians"));
         assertTrue(response.text().contains("4/0"));
     }
 
@@ -99,14 +99,14 @@ class CommentaryGenerationServiceTest {
     private CommentaryContext context() {
         return new CommentaryContext(
                 "demo",
-                "Harbor Hawks vs Summit Strikers",
+                "MI vs CSK",
                 CommentaryEventType.BOUNDARY,
                 1,
                 1,
                 0,
                 1,
-                "Harbor Hawks",
-                "Summit Strikers",
+                "Mumbai Indians",
+                "Chennai Super Kings",
                 "Aarav Mehta",
                 "Jack Morgan",
                 4,

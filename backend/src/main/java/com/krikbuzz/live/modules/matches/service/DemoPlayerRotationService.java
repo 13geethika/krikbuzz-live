@@ -10,20 +10,20 @@ import java.util.List;
 @Service
 public class DemoPlayerRotationService {
 
-    private static final List<String> HARBOR_BATTERS = List.of(
+    private static final List<String> TEAM1_BATTERS = List.of(
             "Aarav Mehta", "Kabir Rao", "Dev Malhotra", "Ishaan Kapoor",
             "Rohan Iyer", "Arjun Nair", "Vihaan Shah", "Kunal Desai",
             "Aditya Bose", "Yash Menon", "Neel Joshi"
     );
-    private static final List<String> SUMMIT_BATTERS = List.of(
+    private static final List<String> TEAM2_BATTERS = List.of(
             "Oliver Bennett", "Noah Williams", "Ethan Clarke", "Liam Foster",
             "Jack Morgan", "Harry Cooper", "Leo Mitchell", "Mason Brooks",
             "Theo Parker", "Oscar Hughes", "Finn Campbell"
     );
-    private static final List<String> HARBOR_BOWLERS = List.of(
+    private static final List<String> TEAM1_BOWLERS = List.of(
             "Arjun Nair", "Vihaan Shah", "Kunal Desai", "Yash Menon", "Neel Joshi"
     );
-    private static final List<String> SUMMIT_BOWLERS = List.of(
+    private static final List<String> TEAM2_BOWLERS = List.of(
             "Jack Morgan", "Harry Cooper", "Leo Mitchell", "Oscar Hughes", "Finn Campbell"
     );
 
@@ -111,11 +111,11 @@ public class DemoPlayerRotationService {
     }
 
     private List<String> battersFor(Match match) {
-        return isTeam1Batting(match) ? HARBOR_BATTERS : SUMMIT_BATTERS;
+        return isTeam1Batting(match) ? TEAM1_BATTERS : TEAM2_BATTERS;
     }
 
     private List<String> bowlersFor(Match match) {
-        return isTeam1Batting(match) ? SUMMIT_BOWLERS : HARBOR_BOWLERS;
+        return isTeam1Batting(match) ? TEAM2_BOWLERS : TEAM1_BOWLERS;
     }
 
     private boolean isTeam1Batting(Match match) {

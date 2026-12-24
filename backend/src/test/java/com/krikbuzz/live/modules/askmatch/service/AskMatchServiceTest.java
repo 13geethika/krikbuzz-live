@@ -123,7 +123,7 @@ class AskMatchServiceTest {
         assertTrue(fallback.answer(context, "What happened in the recent deliveries?")
                 .contains("Innings 2, 10.2: 1 run"));
         assertTrue(fallback.answer(context, "What is the score?")
-                .contains("Summit Strikers are 75/3 after 10.0 overs"));
+                .contains("Chennai Super Kings are 75/3 after 10.0 overs"));
         assertTrue(fallback.answer(context, "How many wickets have fallen?")
                 .contains("3 wickets have fallen"));
         assertTrue(fallback.answer(context, "Will a wicket fall in the next over?")
@@ -164,13 +164,13 @@ class AskMatchServiceTest {
 
     private AskMatchContext contextWithBatters(List<AskMatchContext.BatterScoreFact> batterScores) {
         return new AskMatchContext(
-                "Harbor Hawks vs Summit Strikers",
+                "MI vs CSK",
                 "LIVE",
                 null,
                 2,
                 2,
-                "Summit Strikers",
-                "Harbor Hawks",
+                "Chennai Super Kings",
+                "Mumbai Indians",
                 75,
                 3,
                 7,
@@ -184,8 +184,8 @@ class AskMatchServiceTest {
                 "10.0",
                 new BigDecimal("7.60"),
                 List.of(
-                        new AskMatchContext.InningsFact(1, "Harbor Hawks", 150, 8, "20.0", true, null),
-                        new AskMatchContext.InningsFact(2, "Summit Strikers", 75, 3, "10.0", false, null)
+                        new AskMatchContext.InningsFact(1, "Mumbai Indians", 150, 8, "20.0", true, null),
+                        new AskMatchContext.InningsFact(2, "Chennai Super Kings", 75, 3, "10.0", false, null)
                 ),
                 List.of(new AskMatchContext.DeliveryFact(
                         62, 2, 10, 2, "Oliver Bennett", "Arjun Nair", 1, 0, 1, false

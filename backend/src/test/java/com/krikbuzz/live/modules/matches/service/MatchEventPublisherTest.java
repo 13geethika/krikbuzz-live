@@ -29,8 +29,8 @@ class MatchEventPublisherTest {
         CricketScoringService scoringService = new CricketScoringService();
         MatchEventPublisher publisher = new MatchEventPublisher(applicationEvents, scoringService);
         Match match = new Match(
-                "demo", "Harbor Hawks vs Summit Strikers",
-                "Harbor Hawks", "Summit Strikers", MatchStatus.LIVE
+                "demo", "MI vs CSK",
+                "Mumbai Indians", "Chennai Super Kings", MatchStatus.LIVE
         );
         BallDelivery delivery = new BallDelivery(
                 match, 1, 1, 0, 1, "Aarav Mehta", "Jack Morgan",
@@ -55,11 +55,11 @@ class MatchEventPublisherTest {
         List<Object> events = new ArrayList<>();
         MatchEventPublisher publisher = new MatchEventPublisher(events::add, new CricketScoringService());
         Match match = new Match(
-                "demo", "Harbor Hawks vs Summit Strikers",
-                "Harbor Hawks", "Summit Strikers", MatchStatus.LIVE
+                "demo", "MI vs CSK",
+                "Mumbai Indians", "Chennai Super Kings", MatchStatus.LIVE
         );
         MatchInnings innings = new MatchInnings(
-                match, 1, "Harbor Hawks", "Summit Strikers", null
+                match, 1, "Mumbai Indians", "Chennai Super Kings", null
         );
         innings.setTotalRuns(120);
         innings.setWickets(10);

@@ -64,9 +64,9 @@ public class DemoMatchService {
 
         Match match = new Match(
                 demoMatchId,
-                "Harbor Hawks vs Summit Strikers",
-                "Harbor Hawks",
-                "Summit Strikers",
+                "MI vs CSK",
+                "Mumbai Indians",
+                "Chennai Super Kings",
                 MatchStatus.LIVE,
                 oversLimit,
                 inningsLimit

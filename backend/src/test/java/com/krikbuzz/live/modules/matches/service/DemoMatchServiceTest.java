@@ -58,8 +58,8 @@ class DemoMatchServiceTest {
         MatchRepository repository = mock(MatchRepository.class);
         when(repository.existsById(DemoMatchService.DEMO_MATCH_ID)).thenReturn(true);
         when(repository.findById(DemoMatchService.DEMO_MATCH_ID)).thenReturn(Optional.of(
-                new Match("demo", "Harbor Hawks vs Summit Strikers", "Harbor Hawks",
-                        "Summit Strikers", MatchStatus.LIVE)
+                new Match("demo", "MI vs CSK", "Mumbai Indians",
+                        "Chennai Super Kings", MatchStatus.LIVE)
         ));
 
         assertFalse(new DemoMatchService(
@@ -77,8 +77,8 @@ class DemoMatchServiceTest {
         MatchRepository repository = mock(MatchRepository.class);
         MatchInningsRepository inningsRepository = mock(MatchInningsRepository.class);
         Match previous = new Match(
-                "demo", "Harbor Hawks vs Summit Strikers",
-                "Harbor Hawks", "Summit Strikers", MatchStatus.LIVE
+                "demo", "MI vs CSK",
+                "Mumbai Indians", "Chennai Super Kings", MatchStatus.LIVE
         );
         previous.setTotalRuns(149);
         previous.setWickets(8);
@@ -119,8 +119,8 @@ class DemoMatchServiceTest {
     void startsANewCycleForAnArchivedDemoWithoutResettingItsSequenceOrHistory() {
         MatchRepository repository = mock(MatchRepository.class);
         MatchInningsRepository inningsRepository = mock(MatchInningsRepository.class);
-        Match previous = new Match("demo", "Harbor Hawks vs Summit Strikers",
-                "Harbor Hawks", "Summit Strikers", MatchStatus.ARCHIVED);
+        Match previous = new Match("demo", "MI vs CSK",
+                "Mumbai Indians", "Chennai Super Kings", MatchStatus.ARCHIVED);
         previous.setCurrentCycle(3);
         previous.setCurrentInnings(2);
         previous.setLastDeliverySeq(1593);

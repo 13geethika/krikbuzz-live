@@ -69,11 +69,11 @@ class CommentaryApiIntegrationTest extends MatchIntegrationTestSupport {
         matchRepository.deleteAll();
 
         Match match = matchRepository.save(new Match(
-                "demo", "Harbor Hawks vs Summit Strikers",
-                "Harbor Hawks", "Summit Strikers", MatchStatus.LIVE
+                "demo", "MI vs CSK",
+                "Mumbai Indians", "Chennai Super Kings", MatchStatus.LIVE
         ));
         MatchInnings innings = new MatchInnings(
-                match, 1, "Harbor Hawks", "Summit Strikers", null
+                match, 1, "Mumbai Indians", "Chennai Super Kings", null
         );
         innings.setTotalRuns(8);
         innings.setLegalBalls(2);
@@ -182,8 +182,8 @@ class CommentaryApiIntegrationTest extends MatchIntegrationTestSupport {
         ballDeliveryRepository.deleteAll();
         matchRepository.deleteAll();
         matchRepository.saveAndFlush(new Match(
-                "demo", "Harbor Hawks vs Summit Strikers",
-                "Harbor Hawks", "Summit Strikers", MatchStatus.LIVE, 1, 2
+                "demo", "MI vs CSK",
+                "Mumbai Indians", "Chennai Super Kings", MatchStatus.LIVE, 1, 2
         ));
 
         for (int ball = 0; ball < 6; ball++) {
@@ -203,7 +203,7 @@ class CommentaryApiIntegrationTest extends MatchIntegrationTestSupport {
                     .findFirst()
                     .orElseThrow();
             org.junit.jupiter.api.Assertions.assertTrue(
-                    resultCommentary.getCommentaryText().contains("Summit Strikers won by 10 wickets")
+                    resultCommentary.getCommentaryText().contains("Chennai Super Kings won by 10 wickets")
             );
         });
         org.junit.jupiter.api.Assertions.assertEquals(MatchStatus.LIVE,

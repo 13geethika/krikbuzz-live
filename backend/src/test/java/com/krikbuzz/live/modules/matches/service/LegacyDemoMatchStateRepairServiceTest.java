@@ -27,9 +27,9 @@ class LegacyDemoMatchStateRepairServiceTest {
         MatchInningsRepository inningsRepository = mock(MatchInningsRepository.class);
         Match match = new Match(
                 DemoMatchService.DEMO_MATCH_ID,
-                "Harbor Hawks vs Summit Strikers",
-                "Harbor Hawks",
-                "Summit Strikers",
+                "MI vs CSK",
+                "Mumbai Indians",
+                "Chennai Super Kings",
                 MatchStatus.LIVE,
                 0,
                 0
@@ -66,9 +66,9 @@ class LegacyDemoMatchStateRepairServiceTest {
         MatchInningsRepository inningsRepository = mock(MatchInningsRepository.class);
         Match match = new Match(
                 DemoMatchService.DEMO_MATCH_ID,
-                "Harbor Hawks vs Summit Strikers",
-                "Harbor Hawks",
-                "Summit Strikers",
+                "MI vs CSK",
+                "Mumbai Indians",
+                "Chennai Super Kings",
                 MatchStatus.LIVE
         );
         match.setCurrentInnings(2);
@@ -98,9 +98,9 @@ class LegacyDemoMatchStateRepairServiceTest {
         MatchInningsRepository inningsRepository = mock(MatchInningsRepository.class);
         Match match = new Match(
                 DemoMatchService.DEMO_MATCH_ID,
-                "Harbor Hawks vs Summit Strikers",
-                "Harbor Hawks",
-                "Summit Strikers",
+                "MI vs CSK",
+                "Mumbai Indians",
+                "Chennai Super Kings",
                 MatchStatus.LIVE
         );
         MatchInnings innings = new MatchInnings(match, 1, match.getTeam1(), match.getTeam2(), null);
@@ -119,9 +119,9 @@ class LegacyDemoMatchStateRepairServiceTest {
         MatchInningsRepository inningsRepository = mock(MatchInningsRepository.class);
         Match match = new Match(
                 DemoMatchService.DEMO_MATCH_ID,
-                "Harbor Hawks vs Summit Strikers",
-                "Harbor Hawks",
-                "Summit Strikers",
+                "MI vs CSK",
+                "Mumbai Indians",
+                "Chennai Super Kings",
                 MatchStatus.LIVE
         );
         match.setTotalRuns(187);
@@ -155,9 +155,9 @@ class LegacyDemoMatchStateRepairServiceTest {
         MatchInningsRepository inningsRepository = mock(MatchInningsRepository.class);
         Match match = new Match(
                 DemoMatchService.DEMO_MATCH_ID,
-                "Harbor Hawks vs Summit Strikers",
-                "Harbor Hawks",
-                "Summit Strikers",
+                "MI vs CSK",
+                "Mumbai Indians",
+                "Chennai Super Kings",
                 MatchStatus.LIVE,
                 20,
                 2

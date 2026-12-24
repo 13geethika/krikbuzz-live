@@ -68,9 +68,9 @@ class MatchDiscussionApiIntegrationTest extends MatchIntegrationTestSupport {
     void setUp() throws Exception {
         matchRepository.saveAndFlush(new Match(
                 "demo",
-                "Harbor Hawks vs Summit Strikers",
-                "Harbor Hawks",
-                "Summit Strikers",
+                "MI vs CSK",
+                "Mumbai Indians",
+                "Chennai Super Kings",
                 MatchStatus.LIVE,
                 20,
                 2

@@ -86,8 +86,8 @@ class DemoPlayerRotationServiceTest {
 
     private Match createMatch() {
         return new Match(
-                "demo", "Harbor Hawks vs Summit Strikers",
-                "Harbor Hawks", "Summit Strikers", MatchStatus.LIVE
+                "demo", "MI vs CSK",
+                "Mumbai Indians", "Chennai Super Kings", MatchStatus.LIVE
         );
     }
 }

@@ -46,8 +46,8 @@ class MatchLiveTransportIntegrationTest extends MatchIntegrationTestSupport {
 
     @Test
     void postedDiscussionIsDeliveredOverTheMatchSocket() throws Exception {
-        matches.saveAndFlush(new Match("transport", "Harbor vs Summit", "Harbor Hawks",
-                "Summit Strikers", MatchStatus.LIVE));
+        matches.saveAndFlush(new Match("transport", "Harbor vs Summit", "Mumbai Indians",
+                "Chennai Super Kings", MatchStatus.LIVE));
 
         HttpClient client = HttpClient.newHttpClient();
         CompletableFuture<String> received = new CompletableFuture<>();
@@ -102,8 +102,8 @@ class MatchLiveTransportIntegrationTest extends MatchIntegrationTestSupport {
 
     @Test
     void replaysMissedDeliveriesInOrderThenSendsLiveDelivery() throws Exception {
-        matches.saveAndFlush(new Match("transport", "Harbor vs Summit", "Harbor Hawks",
-                "Summit Strikers", MatchStatus.LIVE));
+        matches.saveAndFlush(new Match("transport", "Harbor vs Summit", "Mumbai Indians",
+                "Chennai Super Kings", MatchStatus.LIVE));
         recordDelivery(1);
         recordDelivery(2);
         recordDelivery(3);
@@ -125,8 +125,8 @@ class MatchLiveTransportIntegrationTest extends MatchIntegrationTestSupport {
 
     @Test
     void reconnectsDuringSimulationFromItsLastConfirmedSequence() throws Exception {
-        matches.saveAndFlush(new Match("demo", "Harbor vs Summit", "Harbor Hawks",
-                "Summit Strikers", MatchStatus.LIVE));
+        matches.saveAndFlush(new Match("demo", "Harbor vs Summit", "Mumbai Indians",
+                "Chennai Super Kings", MatchStatus.LIVE));
         ConnectedSocket first = connect("demo", 0);
         long firstSequence;
         try {
@@ -150,8 +150,8 @@ class MatchLiveTransportIntegrationTest extends MatchIntegrationTestSupport {
 
     @Test
     void deliversToFiftySimultaneousSubscribersAndMeasuresFanoutLatency() throws Exception {
-        matches.saveAndFlush(new Match("transport", "Harbor vs Summit", "Harbor Hawks",
-                "Summit Strikers", MatchStatus.LIVE));
+        matches.saveAndFlush(new Match("transport", "Harbor vs Summit", "Mumbai Indians",
+                "Chennai Super Kings", MatchStatus.LIVE));
         HttpClient client = HttpClient.newHttpClient();
         List<ConnectedSocket> connectedSockets = new ArrayList<>();
         try {

@@ -82,8 +82,8 @@ class MatchApiIntegrationTest extends MatchIntegrationTestSupport {
         ballDeliveryRepository.deleteAll();
         matchRepository.deleteAll();
         matchRepository.save(new Match(
-                "demo", "Harbor Hawks vs Summit Strikers",
-                "Harbor Hawks", "Summit Strikers", MatchStatus.LIVE
+                "demo", "MI vs CSK",
+                "Mumbai Indians", "Chennai Super Kings", MatchStatus.LIVE
         ));
     }
 
@@ -101,7 +101,7 @@ class MatchApiIntegrationTest extends MatchIntegrationTestSupport {
         mockMvc.perform(get("/api/matches").accept(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].id").value("demo"))
-                .andExpect(jsonPath("$[0].team1").value("Harbor Hawks"))
+                .andExpect(jsonPath("$[0].team1").value("Mumbai Indians"))
                 .andExpect(jsonPath("$[0].totalRuns").value(5))
                 .andExpect(jsonPath("$[0].wickets").value(0))
                 .andExpect(jsonPath("$[0].legalBalls").value(2))
@@ -190,8 +190,8 @@ class MatchApiIntegrationTest extends MatchIntegrationTestSupport {
     @Test
     void completesTiedMatchAfterConfiguredOversAndPersistsBothInnings() {
         replaceDemoMatch(new Match(
-                "finite-match", "Harbor Hawks vs Summit Strikers",
-                "Harbor Hawks", "Summit Strikers", MatchStatus.LIVE, 1, 2
+                "finite-match", "MI vs CSK",
+                "Mumbai Indians", "Chennai Super Kings", MatchStatus.LIVE, 1, 2
         ));
 
         for (int ball = 0; ball < 6; ball++) {
@@ -226,8 +226,8 @@ class MatchApiIntegrationTest extends MatchIntegrationTestSupport {
     @Test
     void completesSuccessfulRunChaseAndStopsScheduledDeliveries() {
         replaceDemoMatch(new Match(
-                "finite-match", "Harbor Hawks vs Summit Strikers",
-                "Harbor Hawks", "Summit Strikers", MatchStatus.LIVE, 20, 2
+                "finite-match", "MI vs CSK",
+                "Mumbai Indians", "Chennai Super Kings", MatchStatus.LIVE, 20, 2
         ));
         matchSimulationService.recordDelivery(
                 "finite-match", "Aarav Mehta", "Jack Morgan",
@@ -251,7 +251,7 @@ class MatchApiIntegrationTest extends MatchIntegrationTestSupport {
 
         Match completed = matchRepository.findById("finite-match").orElseThrow();
         assertEquals(MatchStatus.COMPLETED, completed.getStatus());
-        assertEquals("Summit Strikers won by 10 wickets", completed.getResult());
+        assertEquals("Chennai Super Kings won by 10 wickets", completed.getResult());
         assertEquals(2, inningsRepository.findByMatch_IdOrderByInningsNumberAsc("finite-match").size());
         assertThrows(IllegalStateException.class, () -> matchSimulationService.recordDelivery(
                 "finite-match", "Oliver Bennett", "Arjun Nair",
@@ -262,8 +262,8 @@ class MatchApiIntegrationTest extends MatchIntegrationTestSupport {
     @Test
     void rollsThroughSuccessiveDemoCyclesWithoutDeletingHistoryOrResettingTheSequence() throws Exception {
         replaceDemoMatch(new Match(
-                "demo", "Harbor Hawks vs Summit Strikers",
-                "Harbor Hawks", "Summit Strikers", MatchStatus.LIVE, 1, 2
+                "demo", "MI vs CSK",
+                "Mumbai Indians", "Chennai Super Kings", MatchStatus.LIVE, 1, 2
         ));
 
         for (int ball = 0; ball < 12; ball++) {
