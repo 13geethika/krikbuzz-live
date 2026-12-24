@@ -17,7 +17,11 @@ export default function MatchGroup({
           <p className="eyebrow">Match schedule</p>
           <h2 id={headingId}>{title}</h2>
         </div>
-        {!loading && <span className="section-heading__count">{matches.length} matches</span>}
+        {!loading && (
+          <span className="section-heading__count">
+            {matches.length === 1 ? '1 match' : `${matches.length} matches`}
+          </span>
+        )}
       </div>
       {loading ? (
         <div className="match-grid" aria-label="Loading matches">
