@@ -18,7 +18,7 @@ public class BallSimulatorService {
         this.matchSimulationService = matchSimulationService;
     }
 
-    @Scheduled(fixedDelay = 3000, initialDelay = 3000)
+    @Scheduled(fixedRate = 3000, initialDelay = 3000)
     public void simulateDemoDelivery() {
         try {
             matchSimulationService.simulateNextDemoDelivery();
