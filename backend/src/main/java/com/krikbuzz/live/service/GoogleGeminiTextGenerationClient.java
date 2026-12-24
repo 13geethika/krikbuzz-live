@@ -56,7 +56,8 @@ public class GoogleGeminiTextGenerationClient implements GeminiTextGenerationCli
             ObjectNode generationConfig = requestBody.putObject("generationConfig")
                     .put("temperature", temperature)
                     .put("maxOutputTokens", maxOutputTokens);
-            if (temperature == 0.0 && model.startsWith("gemini-2.5")) {
+            // These short, fact-based responses need the output budget for visible text.
+            if (model.matches("gemini-2\\.5-flash(?:-\\d{3})?")) {
                 generationConfig.putObject("thinkingConfig").put("thinkingBudget", 0);
             }
 
@@ -71,19 +72,31 @@ public class GoogleGeminiTextGenerationClient implements GeminiTextGenerationCli
                 throw new GeminiProviderException("Gemini returned HTTP " + response.statusCode() + ".");
             }
 
-            JsonNode candidate = objectMapper.readTree(response.body()).path("candidates").path(0);
-            JsonNode text = candidate.path("content").path("parts").path(0).path("text");
-            if (!text.isTextual() || text.asText().isBlank()) {
-                String finishReason = candidate.path("finishReason").asText("UNKNOWN");
-                throw new GeminiProviderException("Gemini returned no text (finishReason=" + finishReason + ").");
-            }
-            return Optional.of(text.asText().strip());
+            return Optional.of(extractText(objectMapper.readTree(response.body())));
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
             throw new GeminiProviderException("Gemini request was interrupted.", exception);
         } catch (IOException | IllegalArgumentException exception) {
             throw new GeminiProviderException("Gemini request failed.", exception);
         }
+    }
+
+    static String extractText(JsonNode response) {
+        JsonNode candidate = response.path("candidates").path(0);
+        String finishReason = candidate.path("finishReason").asText("UNKNOWN");
+        if (!"STOP".equals(finishReason)) {
+            throw new GeminiProviderException("Gemini did not finish normally (finishReason=" + finishReason + ").");
+        }
+        StringBuilder result = new StringBuilder();
+        for (JsonNode part : candidate.path("content").path("parts")) {
+            if (!part.path("thought").asBoolean(false) && part.path("text").isTextual()) {
+                result.append(part.path("text").asText());
+            }
+        }
+        if (result.toString().isBlank()) {
+            throw new GeminiProviderException("Gemini returned no visible text.");
+        }
+        return result.toString().strip();
     }
 
     private URI endpoint() {
