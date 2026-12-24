@@ -58,7 +58,49 @@ export default function SiteHeader() {
     <header className="site-header">
       <div className="header-inner">
         <Link className="brand" to="/" aria-label="Krikbuzz Live home">
-          <span className="brand-mark" aria-hidden="true">K</span>
+          <span className="brand-mark" aria-hidden="true">
+            <span className="brand-mark__ring" />
+            <svg
+              className="brand-mark__ball"
+              viewBox="0 0 28 28"
+              width="26"
+              height="26"
+              fill="none"
+              xmlns="http://www.w3.org/2000/svg"
+            >
+              <defs>
+                <radialGradient id="kb-ball-grad" cx="35%" cy="30%" r="75%">
+                  <stop offset="0%" stopColor="#dcfb98" />
+                  <stop offset="55%" stopColor="#c2f36b" />
+                  <stop offset="100%" stopColor="#7fb32c" />
+                </radialGradient>
+              </defs>
+              <circle cx="14" cy="14" r="12" fill="url(#kb-ball-grad)" />
+              <path
+                d="M6.2 6.8C10.8 11.4 16.6 17.2 21.2 21.8"
+                stroke="#0a1017"
+                strokeWidth="1.4"
+                strokeLinecap="round"
+                opacity="0.72"
+              />
+              <path
+                d="M4.6 9.6C9.2 14.2 14.4 19.4 18.8 23.8"
+                stroke="#0a1017"
+                strokeWidth="1.1"
+                strokeDasharray="1.8 2"
+                strokeLinecap="round"
+                opacity="0.75"
+              />
+              <path
+                d="M9.2 4.2C13.8 8.8 19 14 23.4 18.4"
+                stroke="#0a1017"
+                strokeWidth="1.1"
+                strokeDasharray="1.8 2"
+                strokeLinecap="round"
+                opacity="0.75"
+              />
+            </svg>
+          </span>
           <span className="brand-name">
             krikbuzz<span>live</span>
           </span>
