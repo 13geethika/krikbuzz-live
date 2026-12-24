@@ -127,7 +127,9 @@ export default function FanPredictionsPanel({
           {completed
             ? match.status === 'ARCHIVED'
               ? 'This demo match is archived. No new predictions can be submitted.'
-              : 'The match is complete. No new predictions can be submitted.'
+              : ['UPCOMING', 'SCHEDULED', 'FIXTURE'].includes(match.status)
+                ? 'Predictions open when the match starts.'
+                : 'The match is complete. No new predictions can be submitted.'
             : predictionWindow?.message ?? 'There is no open prediction window.'}
         </p>
       )}

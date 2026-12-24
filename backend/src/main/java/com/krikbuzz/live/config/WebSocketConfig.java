@@ -1,6 +1,6 @@
 package com.krikbuzz.live.config;
 
-import com.krikbuzz.live.websocket.MatchWebSocketHandler;
+import com.krikbuzz.live.modules.matches.websocket.MatchWebSocketHandler;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.socket.config.annotation.EnableWebSocket;

@@ -1,6 +1,6 @@
 package com.krikbuzz.live.config;
 
-import com.krikbuzz.live.service.AuthService;
+import com.krikbuzz.live.modules.auth.service.AuthService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;

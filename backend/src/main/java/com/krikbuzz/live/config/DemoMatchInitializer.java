@@ -1,7 +1,7 @@
 package com.krikbuzz.live.config;
 
-import com.krikbuzz.live.service.DemoMatchService;
-import com.krikbuzz.live.service.LegacyDemoMatchStateRepairService;
+import com.krikbuzz.live.modules.matches.service.DemoMatchService;
+import com.krikbuzz.live.modules.matches.service.LegacyDemoMatchStateRepairService;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.stereotype.Component;

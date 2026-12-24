@@ -6,6 +6,7 @@ import { formatRunRate } from '../../../utils/score.js'
 
 export default function MatchCard({ match }) {
   const historicalOvers = Number(match.legalBalls) > Number(match.oversLimit) * 6
+  const isUpcoming = ['UPCOMING', 'SCHEDULED', 'FIXTURE'].includes(match.status)
   return (
     <Card as="article" className="match-list-card">
       <div className="match-list-card__topline">
@@ -26,9 +27,15 @@ export default function MatchCard({ match }) {
         ))}
       </div>
       <div className="match-list-card__score">
-        <strong>{match.totalRuns ?? '—'}/{match.wickets ?? '—'}</strong>
-        <span>{match.overs ?? '—'} overs</span>
-        {match.status === 'LIVE' && <span>CRR {formatRunRate(match.runRate)}</span>}
+        {isUpcoming ? (
+          <span>Yet to start · {match.oversLimit ?? 20}-over fixture</span>
+        ) : (
+          <>
+            <strong>{match.totalRuns ?? '—'}/{match.wickets ?? '—'}</strong>
+            <span>{match.overs ?? '—'} overs</span>
+            {match.status === 'LIVE' && <span>CRR {formatRunRate(match.runRate)}</span>}
+          </>
+        )}
         {match.result && <span className="match-list-card__result">{match.result}</span>}
       </div>
       <Link

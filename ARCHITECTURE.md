@@ -49,7 +49,13 @@ A shared Axios client attaches a stored bearer token to API calls. The live-scor
 
 ### Backend
 
-Spring MVC controllers expose the REST API. Services handle authentication, match initialization, simulation, scoring, prediction resolution, moderation, discussion, commentary, and Ask the Match. Repositories use Spring Data JPA for persistence. Request/response records in dto define HTTP and event payloads.
+The backend is organized as a modular monolith under `com.krikbuzz.live`, mirroring the frontend's structure:
+
+- `config/` — Spring configuration (`SecurityConfig`, `ApiCorsConfig`, `WebSocketConfig`, `CommentaryAsyncConfiguration`) and startup initializers (`DemoMatchInitializer`, `SampleMatchesInitializer`, `AdminUserInitializer`).
+- `common/` — shared API error DTO (`ApiErrorResponse`) and global exception handler (`ApiExceptionHandler`).
+- `modules/` — feature modules (`auth`, `health`, `matches`, `commentary`, `askmatch`, `predictions`, `discussions`, `ai`), each owning its `controller`, `service`, `repository`, `entity`, `dto`, `exception`, `security`, or `websocket` classes as needed.
+
+Spring MVC controllers expose the REST API. Services handle authentication, match initialization, simulation, scoring, prediction resolution, moderation, discussion, commentary, and Ask the Match. Repositories use Spring Data JPA for persistence. Request/response records define HTTP and event payloads.
 
 The simulator runs at a three-second fixed rate. It calls the match simulation and scoring services. The persisted demo match retains its sequence and history across restarts. Completed demo cycles are followed by new cycles under the same configured match ID.
 
