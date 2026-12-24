@@ -14,7 +14,15 @@ export default function AskMatchPanel({ matchId }) {
   const location = useLocation()
   const fromPath = `${location.pathname}${location.search}`
   const { isAuthenticated } = useAuth()
-  const { state, question, setQuestion, pending, submitQuestion, handleSubmit } = useAskMatch(matchId)
+  const {
+    state,
+    question,
+    setQuestion,
+    validationError,
+    pending,
+    submitQuestion,
+    handleSubmit,
+  } = useAskMatch(matchId)
 
   return (
     <section className="ask-match-panel" aria-labelledby="ask-match-title">
@@ -74,7 +82,7 @@ export default function AskMatchPanel({ matchId }) {
             ))}
           </ol>
 
-          <form className="ask-match-form" onSubmit={handleSubmit}>
+          <form className="ask-match-form" onSubmit={handleSubmit} noValidate>
             <label className="visually-hidden" htmlFor={`ask-match-question-${matchId}`}>
               Your match question
             </label>
@@ -84,11 +92,18 @@ export default function AskMatchPanel({ matchId }) {
               maxLength={500}
               rows={2}
               placeholder="Ask a question about this match…"
+              aria-invalid={Boolean(validationError)}
+              aria-describedby={validationError ? `ask-match-error-${matchId}` : undefined}
               onChange={(event) => setQuestion(event.target.value)}
             />
+            {validationError && (
+              <p className="field-error" id={`ask-match-error-${matchId}`} role="alert">
+                {validationError}
+              </p>
+            )}
             <div className="ask-match-form-footer">
               <span>{question.length}/500</span>
-              <button type="submit" disabled={pending || !question.trim()}>
+              <button type="submit" disabled={pending}>
                 {pending ? 'Thinking…' : 'Ask'}
               </button>
             </div>

@@ -31,6 +31,7 @@ export default function MatchDiscussionPanel({
     setReplyTarget,
     submitting,
     user,
+    validationError,
   } = useMatchDiscussion({ matchId, connectionStatus, discussionEvents, enabled })
 
   return (
@@ -69,7 +70,7 @@ export default function MatchDiscussionPanel({
               <button type="button" onClick={() => setReplyTarget(null)}>Cancel</button>
             </div>
           )}
-          <form className="discussion-composer" onSubmit={handleSubmit}>
+          <form className="discussion-composer" onSubmit={handleSubmit} noValidate>
             <label className="visually-hidden" htmlFor={`discussion-input-${matchId}`}>Your message</label>
             <textarea
               id={`discussion-input-${matchId}`}
@@ -77,11 +78,18 @@ export default function MatchDiscussionPanel({
               maxLength={500}
               rows={3}
               placeholder="Share a thought about the match…"
+              aria-invalid={Boolean(validationError)}
+              aria-describedby={validationError ? `discussion-error-${matchId}` : undefined}
               onChange={(event) => setContent(event.target.value)}
             />
+            {validationError && (
+              <p className="field-error" id={`discussion-error-${matchId}`} role="alert">
+                {validationError}
+              </p>
+            )}
             <div className="discussion-composer-footer">
               <span>{content.length}/500</span>
-              <button type="submit" disabled={!content.trim() || submitting}>
+              <button type="submit" disabled={submitting}>
                 {submitting ? 'Posting…' : replyTarget ? 'Post reply' : 'Post message'}
               </button>
             </div>

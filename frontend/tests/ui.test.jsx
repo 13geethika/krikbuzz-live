@@ -372,11 +372,22 @@ describe('auth and role-aware UI', () => {
       </AuthContext.Provider>,
     )
 
-    expect(screen.getByText('Riya Fan')).toBeInTheDocument()
-    expect(screen.getByText('fan')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Explore matches' })).toHaveAttribute('href', '/matches')
+    expect(screen.getByRole('link', { name: 'Fan zone' })).toHaveAttribute('href', '/#fan-zone')
     expect(screen.queryByRole('link', { name: 'Matches' })).not.toBeInTheDocument()
+    expect(screen.queryByText('riya@example.com')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Simulate next delivery' })).not.toBeInTheDocument()
+
+    // Open profile dropdown to reveal name, email, role, and Sign out
+    fireEvent.click(screen.getByRole('button', { name: 'Account menu' }))
+    expect(screen.getByText('Riya Fan')).toBeInTheDocument()
+    expect(screen.getByText('riya@example.com')).toBeInTheDocument()
+    expect(screen.getByText('fan')).toBeInTheDocument()
+    expect(screen.getByRole('menuitem', { name: 'Sign out' })).toBeInTheDocument()
+
+    // Close menu on Escape
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(screen.queryByRole('menu', { name: 'User profile' })).not.toBeInTheDocument()
 
     const adminAuth = {
       ...fanAuth,
@@ -392,9 +403,42 @@ describe('auth and role-aware UI', () => {
       </AuthContext.Provider>,
     )
 
+    fireEvent.click(screen.getByRole('button', { name: 'Account menu' }))
     expect(screen.getByText('Match Admin')).toBeInTheDocument()
+    expect(screen.getByText('admin@example.com')).toBeInTheDocument()
     expect(screen.getAllByText('admin').length).toBeGreaterThanOrEqual(1)
     expect(screen.getByRole('button', { name: 'Simulate next delivery' })).toBeEnabled()
+  })
+
+  it('shows inline field validation errors before submitting invalid signup input', () => {
+    const signup = vi.fn()
+    const authValue = {
+      user: null,
+      token: null,
+      loading: false,
+      isAuthenticated: false,
+      isAdmin: false,
+      login: vi.fn(),
+      signup,
+      logout: vi.fn(),
+    }
+    render(
+      <AuthContext.Provider value={authValue}>
+        <MemoryRouter initialEntries={['/signup']}>
+          <AuthPage mode="signup" />
+        </MemoryRouter>
+      </AuthContext.Provider>,
+    )
+
+    fireEvent.change(screen.getByLabelText('Display name'), { target: { value: 'A' } })
+    fireEvent.change(screen.getByLabelText('Email address'), { target: { value: 'bad-email' } })
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: '123' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Create fan account' }))
+
+    expect(screen.getByText('Display name must be at least 2 characters.')).toBeInTheDocument()
+    expect(screen.getByText(/enter a valid email address/i)).toBeInTheDocument()
+    expect(screen.getByText('Password must be at least 8 characters.')).toBeInTheDocument()
+    expect(signup).not.toHaveBeenCalled()
   })
 
   it('submits signup credentials through the auth context', async () => {

@@ -7,6 +7,7 @@ import {
   submitPrediction,
 } from '../../../services/api/matches.js'
 import useAuth from '../../auth/hooks/useAuth.js'
+import { validateRunBucket } from '../../../utils/validation.js'
 import { mergePredictionResults } from '../../live-score/hooks/matchUpdates.js'
 import { fanPredictionReducer, initialFanPredictionState } from './fanPredictionState.js'
 
@@ -108,6 +109,11 @@ export default function useFanPredictions({
   const handleSubmit = async (event) => {
     event.preventDefault()
     if (!isAuthenticated || !predictionWindow?.open || submittedPrediction || state.submitting) return
+    const bucketError = validateRunBucket(predictedRunBucket)
+    if (bucketError) {
+      dispatch({ type: 'submit-failure', error: bucketError })
+      return
+    }
     dispatch({ type: 'submit-start' })
     try {
       const bucketIndex = Number(predictedRunBucket)

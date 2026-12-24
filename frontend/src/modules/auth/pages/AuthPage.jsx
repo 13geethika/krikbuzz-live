@@ -1,6 +1,11 @@
 import { useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import axios from 'axios'
+import {
+  validateEmail,
+  validateName,
+  validatePassword,
+} from '../../../utils/validation.js'
 import useAuth from '../hooks/useAuth.js'
 
 function getAuthErrorMessage(error, mode) {
@@ -10,7 +15,7 @@ function getAuthErrorMessage(error, mode) {
     if (error.response?.status === 409) return serverMessage || 'An account with this email already exists.'
     if (error.response?.status === 400) {
       return mode === 'signup'
-        ? 'Enter a valid name (2–80 chars), email, and password (8+ chars).'
+        ? 'Enter a valid name (2–80 chars), email, and password (8–72 bytes).'
         : 'Enter a valid email and password.'
     }
     if (serverMessage) return serverMessage
@@ -26,6 +31,8 @@ export default function AuthPage({ mode = 'login' }) {
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [touched, setTouched] = useState({})
+  const [fieldErrors, setFieldErrors] = useState({})
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState(null)
 
@@ -35,19 +42,37 @@ export default function AuthPage({ mode = 'login' }) {
     return <Navigate to={redirectTo} replace />
   }
 
+  const validateField = (field, value) => {
+    if (field === 'name') return isSignup ? validateName(value) : null
+    if (field === 'email') return validateEmail(value)
+    if (field === 'password') return validatePassword(value, { isSignup })
+    return null
+  }
+
+  const handleFieldChange = (field, value, setter) => {
+    setter(value)
+    setError(null)
+    if (touched[field]) {
+      setFieldErrors((current) => ({ ...current, [field]: validateField(field, value) }))
+    }
+  }
+
+  const handleBlur = (field, value) => {
+    setTouched((current) => ({ ...current, [field]: true }))
+    setFieldErrors((current) => ({ ...current, [field]: validateField(field, value) }))
+  }
+
   const handleSubmit = async (event) => {
     event.preventDefault()
     setError(null)
-    if (isSignup && name.trim().length < 2) {
-      setError('Display name must be at least 2 characters.')
-      return
+    const nextErrors = {
+      ...(isSignup ? { name: validateName(name) } : {}),
+      email: validateEmail(email),
+      password: validatePassword(password, { isSignup }),
     }
-    if (!email.trim()) {
-      setError('Enter your email address.')
-      return
-    }
-    if (isSignup && password.length < 8) {
-      setError('Password must be at least 8 characters.')
+    setTouched({ name: isSignup, email: true, password: true })
+    setFieldErrors(nextErrors)
+    if (Object.values(nextErrors).some(Boolean)) {
       return
     }
 
@@ -111,9 +136,10 @@ export default function AuthPage({ mode = 'login' }) {
 
         <form className="auth-form" onSubmit={handleSubmit} noValidate>
           {isSignup && (
-            <label className="auth-field">
-              <span>Display name</span>
+            <div className="auth-field">
+              <label htmlFor="auth-name-input">Display name</label>
               <input
+                id="auth-name-input"
                 type="text"
                 name="name"
                 autoComplete="name"
@@ -121,38 +147,61 @@ export default function AuthPage({ mode = 'login' }) {
                 minLength={2}
                 maxLength={80}
                 placeholder="e.g. Aarav Sharma"
-                onChange={(event) => setName(event.target.value)}
+                aria-invalid={Boolean(fieldErrors.name)}
+                aria-describedby={fieldErrors.name ? 'auth-name-error' : undefined}
+                onChange={(event) => handleFieldChange('name', event.target.value, setName)}
+                onBlur={(event) => handleBlur('name', event.target.value)}
                 required
               />
-            </label>
+              {fieldErrors.name && (
+                <span className="field-error" id="auth-name-error" role="alert">{fieldErrors.name}</span>
+              )}
+            </div>
           )}
-          <label className="auth-field">
-            <span>Email address</span>
+          <div className="auth-field">
+            <label htmlFor="auth-email-input">Email address</label>
             <input
+              id="auth-email-input"
               type="email"
               name="email"
               autoComplete="email"
               value={email}
               maxLength={255}
               placeholder="you@example.com"
-              onChange={(event) => setEmail(event.target.value)}
+              aria-invalid={Boolean(fieldErrors.email)}
+              aria-describedby={fieldErrors.email ? 'auth-email-error' : undefined}
+              onChange={(event) => handleFieldChange('email', event.target.value, setEmail)}
+              onBlur={(event) => handleBlur('email', event.target.value)}
               required
             />
-          </label>
-          <label className="auth-field">
-            <span>Password</span>
+            {fieldErrors.email && (
+              <span className="field-error" id="auth-email-error" role="alert">{fieldErrors.email}</span>
+            )}
+          </div>
+          <div className="auth-field">
+            <label htmlFor="auth-password-input">Password</label>
             <input
+              id="auth-password-input"
               type="password"
               name="password"
               autoComplete={isSignup ? 'new-password' : 'current-password'}
               value={password}
               minLength={isSignup ? 8 : 1}
-              maxLength={128}
-              placeholder={isSignup ? 'At least 8 characters' : 'Your password'}
-              onChange={(event) => setPassword(event.target.value)}
+              maxLength={72}
+              placeholder={isSignup ? '8–72 characters' : 'Your password'}
+              aria-invalid={Boolean(fieldErrors.password)}
+              aria-describedby={fieldErrors.password ? 'auth-password-error' : isSignup ? 'auth-password-hint' : undefined}
+              onChange={(event) => handleFieldChange('password', event.target.value, setPassword)}
+              onBlur={(event) => handleBlur('password', event.target.value)}
               required
             />
-          </label>
+            {isSignup && !fieldErrors.password && (
+              <span className="field-hint" id="auth-password-hint">Use 8 to 72 bytes.</span>
+            )}
+            {fieldErrors.password && (
+              <span className="field-error" id="auth-password-error" role="alert">{fieldErrors.password}</span>
+            )}
+          </div>
           <button
             className="button button--accent auth-form__submit"
             type="submit"

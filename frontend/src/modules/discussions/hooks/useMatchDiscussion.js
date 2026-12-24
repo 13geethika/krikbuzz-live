@@ -6,6 +6,7 @@ import {
   replyToMatchDiscussionMessage,
 } from '../../../services/api/matches.js'
 import useAuth from '../../auth/hooks/useAuth.js'
+import { validateChatMessage } from '../../../utils/validation.js'
 import { mergeDiscussionMessages } from '../../live-score/hooks/matchUpdates.js'
 
 const PAGE_SIZE = 20
@@ -41,6 +42,7 @@ export default function useMatchDiscussion({
   const [error, setError] = useState(null)
   const [errorRecoverable, setErrorRecoverable] = useState(false)
   const [content, setContent] = useState('')
+  const [validationError, setValidationError] = useState(null)
   const [replyTarget, setReplyTarget] = useState(null)
   const [submitting, setSubmitting] = useState(false)
   const [retryCount, setRetryCount] = useState(0)
@@ -188,10 +190,23 @@ export default function useMatchDiscussion({
     }
   }
 
+  const updateContent = useCallback((value) => {
+    setContent(value)
+    if (validationError) {
+      setValidationError(validateChatMessage(value))
+    }
+  }, [validationError])
+
   const handleSubmit = async (event) => {
     event.preventDefault()
+    if (!isAuthenticated || submitting) return
+    const nextError = validateChatMessage(content)
+    if (nextError) {
+      setValidationError(nextError)
+      return
+    }
     const trimmed = content.trim()
-    if (!isAuthenticated || !trimmed || submitting) return
+    setValidationError(null)
     setSubmitting(true)
     setError(null)
     setErrorRecoverable(false)
@@ -231,9 +246,10 @@ export default function useMatchDiscussion({
     loadOlder,
     replyTarget,
     retry,
-    setContent,
+    setContent: updateContent,
     setReplyTarget,
     submitting,
     user,
+    validationError,
   }
 }

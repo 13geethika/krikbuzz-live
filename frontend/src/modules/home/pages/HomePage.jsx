@@ -1,4 +1,5 @@
-import { Link } from 'react-router-dom'
+import { useEffect } from 'react'
+import { Link, useLocation } from 'react-router-dom'
 import EmptyState from '../../../components/ui/EmptyState.jsx'
 import ErrorState from '../../../components/ui/ErrorState.jsx'
 import { MatchCardSkeleton } from '../../../components/ui/Skeleton.jsx'
@@ -8,7 +9,39 @@ import useMatchData from '../../live-score/hooks/useMatchData.js'
 import RecentDeliveries from '../../live-score/components/RecentDeliveries.jsx'
 
 export default function HomePage() {
+  const location = useLocation()
   const matchData = useMatchData()
+
+  useEffect(() => {
+    if (location.hash === '#fan-zone') {
+      const target = document.getElementById('fan-zone')
+      if (target && typeof target.scrollIntoView === 'function') {
+        target.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      }
+    }
+  }, [location.hash, location.key])
+
+  useEffect(() => {
+    const emit = (inView) => {
+      window.dispatchEvent(new CustomEvent('krikbuzz:fanzone-visibility', { detail: { inView } }))
+    }
+    const target = document.getElementById('fan-zone')
+    if (!target || typeof IntersectionObserver !== 'function') {
+      return () => emit(false)
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0]
+        emit(Boolean(entry?.isIntersecting))
+      },
+      { rootMargin: '-90px 0px -35% 0px', threshold: 0.1 },
+    )
+    observer.observe(target)
+    return () => {
+      observer.disconnect()
+      emit(false)
+    }
+  }, [])
   const liveMatches = matchData.matches.filter((match) => match.status === 'LIVE')
   const upcomingMatches = matchData.matches.filter((match) => (
     ['UPCOMING', 'SCHEDULED', 'FIXTURE'].includes(match.status)

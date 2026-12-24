@@ -92,6 +92,26 @@
   border-color: var(--color-accent);
 }
 
+.auth-field input[aria-invalid="true"],
+.ask-match-form textarea[aria-invalid="true"],
+.discussion-composer textarea[aria-invalid="true"],
+.prediction-form select[aria-invalid="true"] {
+  border-color: var(--color-danger);
+}
+
+.field-error {
+  color: var(--color-danger);
+  font-size: 0.72rem;
+  font-weight: 500;
+  line-height: 1.35;
+}
+
+.field-hint {
+  color: var(--color-muted);
+  font-size: 0.68rem;
+  font-weight: 400;
+}
+
 .auth-form__submit {
   width: 100%;
   margin-top: 0.3rem;
@@ -239,8 +259,97 @@
   font-size: 0.74rem;
 }
 
+.profile-menu {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.profile-trigger {
+  display: inline-grid;
+  width: 38px;
+  height: 38px;
+  place-items: center;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 50%;
+  color: var(--color-text);
+  background: var(--color-surface);
+  cursor: pointer;
+}
+
+.profile-trigger:hover,
+.profile-trigger[aria-expanded="true"] {
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+}
+
+.profile-dropdown {
+  position: absolute;
+  top: calc(100% + 0.55rem);
+  right: 0;
+  z-index: 40;
+  display: grid;
+  width: min(260px, calc(100vw - 2rem));
+  gap: 0.65rem;
+  padding: 0.85rem;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+}
+
+.profile-dropdown__header {
+  display: grid;
+  gap: 0.25rem;
+  padding-bottom: 0.65rem;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.profile-dropdown__name-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.profile-dropdown__name {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-text);
+  font-size: 0.84rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.profile-dropdown__email {
+  overflow-wrap: anywhere;
+  color: var(--color-muted);
+  font-size: 0.74rem;
+}
+
+.profile-dropdown__signout {
+  display: inline-flex;
+  width: 100%;
+  min-height: 36px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  color: var(--color-text);
+  background: var(--color-surface-raised);
+  cursor: pointer;
+  font-size: 0.78rem;
+  font-weight: 650;
+}
+
+.profile-dropdown__signout:hover {
+  border-color: var(--color-danger);
+  color: var(--color-danger);
+}
+
 @media (max-width: 760px) {
-  .header-account {
+  .header-account,
+  .profile-menu {
     margin-left: auto;
   }
 
