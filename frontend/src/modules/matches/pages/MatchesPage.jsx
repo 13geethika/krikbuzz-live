@@ -36,7 +36,7 @@ export default function MatchesPage() {
       {data.status === 'empty' && (
         <EmptyState
           title="No matches available"
-          description="The match API has not returned any matches."
+          description="No fixtures are available right now."
         />
       )}
       {!(data.status === 'error' && data.matches.length === 0) && (
@@ -46,21 +46,21 @@ export default function MatchesPage() {
           matches={live}
           loading={data.status === 'loading' && data.matches.length === 0}
           emptyTitle="No live matches"
-          emptyDescription="There are no live matches in the current API response."
+          emptyDescription="No live matches are in progress right now."
         />
         <MatchGroup
           title="Upcoming"
           matches={upcoming}
           loading={data.status === 'loading' && data.matches.length === 0}
           emptyTitle="No upcoming fixtures"
-          emptyDescription="The current API does not include scheduled fixtures."
+          emptyDescription="Upcoming fixtures will appear here when scheduled."
         />
         <MatchGroup
           title="Completed"
           matches={completed}
           loading={data.status === 'loading' && data.matches.length === 0}
           emptyTitle="No completed matches"
-          emptyDescription="Final scores will appear here when the API provides them."
+          emptyDescription="Final scores will appear here after matches finish."
         />
         {otherMatches.length > 0 && (
           <MatchGroup

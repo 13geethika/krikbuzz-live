@@ -60,7 +60,7 @@ export default function AdminMatchControls({ match, onSimulated }) {
         <span className="role-badge role-badge--admin">admin</span>
       </div>
       <p className="admin-panel__description">
-        Trigger the next ball for this match. This endpoint is enforced server-side for admin accounts only.
+        Trigger the next delivery for this match.
       </p>
       <button
         type="button"

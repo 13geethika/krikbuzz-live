@@ -126,7 +126,7 @@ export default function FanPredictionsPanel({
         <p className="fan-predictions-state" role="status">
           {completed
             ? match.status === 'ARCHIVED'
-              ? 'This demo match is archived. No new predictions can be submitted.'
+              ? 'This match is archived. No new predictions can be submitted.'
               : ['UPCOMING', 'SCHEDULED', 'FIXTURE'].includes(match.status)
                 ? 'Predictions open when the match starts.'
                 : 'The match is complete. No new predictions can be submitted.'

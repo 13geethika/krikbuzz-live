@@ -38,7 +38,7 @@ export default function LandingPage() {
           </h1>
           <p className="landing-hero__description">
             Follow live ball-by-ball updates, predict the next over, ask AI about the match,
-            and chat with fans in real time. Sign in or create a free fan account to enter.
+            and chat with fans in real time.
           </p>
           <div className="landing-hero__actions">
             <Link className="button button--accent" to="/login">
@@ -52,9 +52,6 @@ export default function LandingPage() {
         <div className="home-experience__intro">
           <p className="eyebrow">Inside the match centre</p>
           <h2 id="landing-features-title">Everything a fan keeps open on match day.</h2>
-          <p>
-            Create an account to unlock predictions, live discussion, and AI match insights.
-          </p>
         </div>
         <div className="experience-links">
           {highlights.map((item) => (

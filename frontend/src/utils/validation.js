@@ -30,7 +30,7 @@ export function validatePassword(value, { isSignup = false } = {}) {
   if (!raw) return 'Password is required.'
   if (isSignup && !raw.trim()) return 'Password cannot be only spaces.'
   if (isSignup && raw.length < 8) return 'Password must be at least 8 characters.'
-  if (utf8ByteLength(raw) > 72) return 'Password must be 72 bytes or fewer.'
+  if (utf8ByteLength(raw) > 72) return 'Password is too long.'
   return null
 }
 

@@ -10,7 +10,7 @@ export default function FeaturedMatch({ match, connectionStatus, syncStatus = 'l
       <div className="featured-match__header">
         <div className="featured-match__labels">
           <Badge tone={match.status === 'LIVE' ? 'live' : 'neutral'}>
-            {match.id === 'demo' ? 'Demo match' : 'Featured match'}
+            Featured match
           </Badge>
           <MatchStatus status={match.status} />
         </div>

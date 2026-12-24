@@ -15,7 +15,7 @@ function getAuthErrorMessage(error, mode) {
     if (error.response?.status === 409) return serverMessage || 'An account with this email already exists.'
     if (error.response?.status === 400) {
       return mode === 'signup'
-        ? 'Enter a valid name (2–80 chars), email, and password (8–72 bytes).'
+        ? 'Enter a valid name, email, and password (at least 8 characters).'
         : 'Enter a valid email and password.'
     }
     if (serverMessage) return serverMessage
@@ -95,18 +95,9 @@ export default function AuthPage({ mode = 'login' }) {
     <div className="auth-page page-wrap">
       <section className="auth-card surface-card" aria-labelledby="auth-page-title">
         <div className="auth-card__intro">
-          <p className="eyebrow">
-            <span className="eyebrow__dot" aria-hidden="true" />
-            Account access
-          </p>
           <h1 id="auth-page-title">
             {isSignup ? 'Create your fan account' : 'Sign in to Krikbuzz Live'}
           </h1>
-          <p className="auth-card__description">
-            {isSignup
-              ? 'Lock over-by-over predictions, climb the leaderboard, ask the AI assistant, and join live match chat.'
-              : 'Access your predictions, match chat, and AI match insights. Admin accounts can also trigger live match simulation.'}
-          </p>
         </div>
 
         <div className="auth-switch" role="tablist" aria-label="Authentication mode">
@@ -190,14 +181,11 @@ export default function AuthPage({ mode = 'login' }) {
               maxLength={72}
               placeholder={isSignup ? '8–72 characters' : 'Your password'}
               aria-invalid={Boolean(fieldErrors.password)}
-              aria-describedby={fieldErrors.password ? 'auth-password-error' : isSignup ? 'auth-password-hint' : undefined}
+              aria-describedby={fieldErrors.password ? 'auth-password-error' : undefined}
               onChange={(event) => handleFieldChange('password', event.target.value, setPassword)}
               onBlur={(event) => handleBlur('password', event.target.value)}
               required
             />
-            {isSignup && !fieldErrors.password && (
-              <span className="field-hint" id="auth-password-hint">Use 8 to 72 bytes.</span>
-            )}
             {fieldErrors.password && (
               <span className="field-error" id="auth-password-error" role="alert">{fieldErrors.password}</span>
             )}
@@ -226,11 +214,6 @@ export default function AuthPage({ mode = 'login' }) {
             </>
           )}
         </p>
-        {isSignup && (
-          <p className="auth-card__note">
-            New accounts are created with the <strong>fan</strong> role. Admin access is provisioned on the server.
-          </p>
-        )}
       </section>
     </div>
   )
