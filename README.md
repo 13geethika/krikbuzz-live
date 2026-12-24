@@ -156,4 +156,4 @@ Connect to /ws?matchId=demo&since=123. The server replays later ball events in s
 
 The simulator, WebSocket subscriptions, and chat limiter are process-local. Run one backend replica. Multi-replica fan-out and shared rate limiting are not implemented.
 
-Gemini is optional and subject to the configured project's model and quota limits. When the provider cannot answer, Ask the Match uses verified match data or returns an unavailable response. Commentary falls back to deterministic text. The application remains functional with Gemini disabled.
+Gemini is optional and disabled by default. When enabled, the commentary provider defaults to at most 8 requests per minute with an 8-second minimum interval, while the simulator emits a delivery every 3 seconds (about 20 per minute). Some deliveries therefore receive deterministic fallback commentary even when Gemini is enabled; provider quota exhaustion also triggers fallback. Ask the Match uses verified match data or returns an unavailable response when Gemini cannot answer. The application remains functional with Gemini disabled.
